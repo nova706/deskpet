@@ -4,9 +4,10 @@ import { personalities, type PersonalityPack } from "../personality";
 
 export interface LabHooks {
   onPersonality(id: string): void;
+  onBaseState(id: string | null): void;
   onLabLock(locked: boolean): void;
   onNeed(key: keyof Needs, value: number): void;
-  onForceEmote(id: EmoteId): void;
+  onForceEmote(id: string): void;
   onBoop(): void;
   onNudge(): void;
 }
@@ -42,11 +43,14 @@ export function mountLab(root: HTMLElement, hal: BrowserHal, hooks: LabHooks): {
       <button type="button" id="boop">Boop spark</button>
     </div>
     <div class="row">
+      <label>Base state</label>
+      <button type="button" id="base-prev" aria-label="Previous base state">‹</button>
+      <select id="base-state"><option value="">Mood driven</option></select>
+      <button type="button" id="base-next" aria-label="Next base state">›</button>
+    </div>
+    <div class="row">
       <label>Force emote</label>
-      <select id="emote">
-        <option value="">—</option>
-        ${EMOTES.map((e) => `<option value="${e}">${e}</option>`).join("")}
-      </select>
+      <select id="emote"><option value="">—</option></select>
     </div>
     <h2>Mood</h2>
     <div class="row"><span>Now</span><span class="mood" id="mood-id">idle</span></div>
@@ -64,6 +68,21 @@ export function mountLab(root: HTMLElement, hal: BrowserHal, hooks: LabHooks): {
   }
 
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector(sel) as T;
+  const baseSelect = $("#base-state") as HTMLSelectElement;
+  const emoteSelect = $("#emote") as HTMLSelectElement;
+  let displayedPackId = "";
+
+  const setOptions = (
+    select: HTMLSelectElement,
+    placeholder: string,
+    options: Array<{ id: string; label: string }>,
+  ) => {
+    select.replaceChildren(new Option(placeholder, ""));
+    for (const option of options) {
+      const element = new Option(option.label, option.id);
+      select.add(element);
+    }
+  };
 
   $("#battery").addEventListener("input", (e) => {
     hal.state.battery = Number((e.target as HTMLInputElement).value) / 100;
@@ -89,12 +108,28 @@ export function mountLab(root: HTMLElement, hal: BrowserHal, hooks: LabHooks): {
   });
   $("#persona").addEventListener("change", (e) => {
     hooks.onPersonality((e.target as HTMLSelectElement).value);
+    hooks.onBaseState(null);
   });
+  baseSelect.addEventListener("change", () => {
+    hooks.onBaseState(baseSelect.value || null);
+  });
+  const cycleBaseState = (direction: number) => {
+    const count = baseSelect.options.length - 1;
+    if (!count) return;
+    const selected = baseSelect.selectedIndex - 1;
+    const next = selected < 0
+      ? (direction > 0 ? 0 : count - 1)
+      : (selected + direction + count) % count;
+    baseSelect.selectedIndex = next + 1;
+    hooks.onBaseState(baseSelect.value);
+  };
+  $("#base-prev").addEventListener("click", () => cycleBaseState(-1));
+  $("#base-next").addEventListener("click", () => cycleBaseState(1));
   $("#boop").addEventListener("click", () => hooks.onBoop());
   $("#emote").addEventListener("change", (e) => {
-    const v = (e.target as HTMLSelectElement).value as EmoteId | "";
+    const v = (e.target as HTMLSelectElement).value;
     if (v) hooks.onForceEmote(v);
-    (e.target as HTMLSelectElement).value = "";
+    emoteSelect.value = "";
   });
   $("#lablock").addEventListener("change", (e) => {
     hooks.onLabLock((e.target as HTMLInputElement).checked);
@@ -106,7 +141,16 @@ export function mountLab(root: HTMLElement, hal: BrowserHal, hooks: LabHooks): {
   });
 
   return {
-    render(mood, _pack, gameLabel) {
+    render(mood, pack, gameLabel) {
+      if (displayedPackId !== pack.id) {
+        displayedPackId = pack.id;
+        setOptions(baseSelect, "Mood driven", pack.baseStates ?? []);
+        setOptions(
+          emoteSelect,
+          "—",
+          pack.emoteStates ?? EMOTES.map((id) => ({ id, label: id })),
+        );
+      }
       $("#mood-id").textContent = `${mood.id} ${(mood.intensity * 100).toFixed(0)}%`;
       $("#game-label").textContent = gameLabel;
       $("#bat-v").textContent = `${Math.round(hal.state.battery * 100)}%`;

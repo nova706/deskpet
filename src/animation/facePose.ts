@@ -35,6 +35,11 @@ export interface FacePose {
   expression?: string;
   expressionPhase?: number;
   headTilt?: number;
+  baseState?: string;
+  baseStateFrom?: string;
+  baseStatePhase?: number;
+  emoteState?: string;
+  emoteStatePhase?: number;
 }
 
 export function defaultEye(): EyePose {
@@ -62,6 +67,8 @@ export function defaultFacePose(): FacePose {
     expression: "neutral",
     expressionPhase: 0,
     headTilt: 0,
+    baseStatePhase: 1,
+    emoteStatePhase: 0,
   };
 }
 

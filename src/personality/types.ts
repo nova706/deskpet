@@ -1,5 +1,5 @@
 import type { FacePose } from "../animation/facePose";
-import type { EmoteId, MoodId, MoodSnapshot } from "../core/types";
+import type { MoodId, MoodSnapshot, Needs, PetEventKind } from "../core/types";
 import type { RenderScene } from "../render/scene";
 
 export interface PersonalityStyle {
@@ -35,8 +35,13 @@ export interface IdleRanges {
 }
 
 export interface EmoteWeight {
-  id: EmoteId;
+  id: string;
   weight: number;
+}
+
+export interface PersonalityStateOption {
+  id: string;
+  label: string;
 }
 
 export interface PersonalityRuntime<TState = unknown> {
@@ -48,8 +53,19 @@ export interface PersonalityPack {
   id: string;
   label: string;
   style: PersonalityStyle;
-    render: PersonalityRenderProfile;
+  render: PersonalityRenderProfile;
   runtime?: PersonalityRuntime;
+  baseStates?: PersonalityStateOption[];
+  emoteStates?: PersonalityStateOption[];
+  baseStateFor?: (mood: MoodSnapshot) => string;
+  emoteStateFor?: (emote: string) => string | undefined;
+  eventStateEmotes?: Partial<Record<PetEventKind, string>>;
+  needDropEmotes?: Array<{
+    need: keyof Needs;
+    threshold: number;
+    state: string;
+    mood?: MoodId;
+  }>;
   idle: IdleRanges;
   moodEmotes: Record<MoodId, EmoteWeight[]>;
 }

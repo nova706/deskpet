@@ -1,7 +1,7 @@
 import type { Animator, EmotePlay } from "../animation/animator";
 import type { MiniGame } from "../games/types";
 import type { PersonalityPack } from "../personality/types";
-import type { EmoteId, MoodSnapshot, PetEvent } from "./types";
+import type { EmoteId, MoodSnapshot, Needs, PetEvent, PetEventKind } from "./types";
 
 export interface DirectorResult {
   emote: EmotePlay | null;
@@ -13,6 +13,7 @@ export class Director {
     private moodTimer = 4;
   private wasLow = false;
   private lastShake = 0;
+  private previousNeeds: Needs | null = null;
   suppressEmotes = false;
 
   constructor(
@@ -33,24 +34,37 @@ export class Director {
     const game = this.games.find((g) => g.active());
     const gameEvents: PetEvent[] = game ? game.tick(dt) : [];
     const all = [...events, ...gameEvents];
+    const previousNeeds = this.previousNeeds;
+    const needDropEmote = previousNeeds
+      ? pack.needDropEmotes?.find(
+          (trigger) =>
+            (!trigger.mood || mood.id === trigger.mood) &&
+            previousNeeds[trigger.need] - mood.needs[trigger.need] >= trigger.threshold,
+        )
+      : undefined;
+    this.previousNeeds = { ...mood.needs };
 
     if (this.suppressEmotes) {
       return { emote: null, gameEvents };
     }
 
     let play: EmotePlay | null = null;
+    let selectedEvent: PetEventKind | null = null;
 
     for (const e of all) {
       if (e.kind === "shake" && now - this.lastShake > 400) {
         this.lastShake = now;
         play = { id: "startled" };
+        selectedEvent = e.kind;
         this.cooldown = 1.2;
       } else if (e.kind === "boot") {
         this.toggleGame("boopSpark");
         play = { id: "look", lookY: -0.2 };
+        selectedEvent = e.kind;
         this.cooldown = 0.6;
       } else if (e.kind === "pwr") {
         play = { id: "look", lookX: -0.7, lookY: 0.1 };
+        selectedEvent = e.kind;
         this.cooldown = 0.5;
       } else if (e.kind === "touch" && !game) {
         play =
@@ -61,6 +75,7 @@ export class Director {
                 lookX: ((e.x ?? 184) / 184 - 1) * 0.8,
                 lookY: ((e.y ?? 200) / 224 - 1) * 0.5,
               };
+        selectedEvent = e.kind;
         this.cooldown = 0.8;
       } else if (e.kind === "tilt") {
         play = {
@@ -68,22 +83,36 @@ export class Director {
           lookX: e.x ?? 0,
           lookY: e.y ?? 0,
         };
+        selectedEvent = e.kind;
         this.cooldown = 0.45;
       } else if (e.kind === "chargeStart") {
         play = { id: "charged" };
+        selectedEvent = e.kind;
         this.cooldown = 1.4;
       } else if (e.kind === "lowBattery" && !this.wasLow) {
         play = { id: "lowBattery" };
+        selectedEvent = e.kind;
         this.cooldown = 2;
       } else if (e.kind === "gameHit") {
         play = { id: "happyCrescents" };
+        selectedEvent = e.kind;
         this.cooldown = 0.7;
       } else if (e.kind === "gameStart") {
         play = { id: "look", lookY: -0.25 };
+        selectedEvent = e.kind;
       }
     }
 
     this.wasLow = mood.id === "lowPower";
+
+    if (needDropEmote) {
+      play = { id: needDropEmote.state };
+      selectedEvent = null;
+      this.cooldown = 1.2;
+    } else if (play && selectedEvent) {
+      const state = pack.eventStateEmotes?.[selectedEvent];
+      if (state) play = { id: state };
+    }
 
     if (!play && this.cooldown <= 0 && this.moodTimer <= 0) {
       this.moodTimer = 8 + Math.random() * 10;

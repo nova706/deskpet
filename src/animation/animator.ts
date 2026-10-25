@@ -1,4 +1,4 @@
-import type { EmoteId, MoodSnapshot } from "../core/types";
+import type { MoodSnapshot } from "../core/types";
 import { lerp } from "../core/types";
 import type { PersonalityPack } from "../personality/types";
 import {
@@ -12,13 +12,13 @@ import {
 import { idleParamsFromMood, type IdleParams } from "./idle";
 
 export interface EmotePlay {
-  id: EmoteId;
+  id: string;
   lookX?: number;
   lookY?: number;
 }
 
 interface ActiveEmote {
-  id: EmoteId;
+  id: string;
   t: number;
   duration: number;
   lookX: number;
@@ -39,6 +39,10 @@ export class Animator {
   private saccadeT = 0;
   private extras: FaceExtra[] = [];
   private emote: ActiveEmote | null = null;
+  private selectedBaseState: string | null = null;
+  private baseState = "";
+  private baseStateFrom = "";
+  private baseStatePhase = 1;
   private noiseA = Math.random() * 100;
   private noiseB = Math.random() * 100;
 
@@ -58,7 +62,11 @@ export class Animator {
     if (emote.id === "charged") this.spawn("spark", 2);
   }
 
-  playing(): EmoteId | null {
+  selectBaseState(id: string | null): void {
+    this.selectedBaseState = id;
+  }
+
+  playing(): string | null {
     return this.emote?.id ?? null;
   }
 
@@ -126,8 +134,31 @@ export class Animator {
     pose.right = right;
     pose.extras = this.extras.map((e) => ({ ...e }));
 
+    const targetBaseState = this.selectedBaseState ?? pack.baseStateFor?.(mood);
+    if (targetBaseState) {
+      if (!this.baseState) {
+        this.baseState = targetBaseState;
+        this.baseStateFrom = targetBaseState;
+        this.baseStatePhase = 1;
+      } else if (targetBaseState !== this.baseState) {
+        this.baseStateFrom = this.baseState;
+        this.baseState = targetBaseState;
+        this.baseStatePhase = 0;
+      } else {
+        this.baseStatePhase = Math.min(1, this.baseStatePhase + dt / 0.24);
+      }
+
+      pose.baseState = this.baseState;
+      pose.baseStateFrom = this.baseStateFrom;
+      pose.baseStatePhase = this.baseStatePhase;
+      pose.emoteState = this.emote
+        ? pack.emoteStateFor?.(this.emote.id)
+        : undefined;
+      pose.emoteStatePhase = this.emote ? emoteProgress(this.emote) : 0;
+    }
+
     const runtimeState = pack.runtime?.resolve(pose, mood);
-    if (runtimeState && typeof runtimeState === "object" && "id" in runtimeState) {
+    if (!targetBaseState && runtimeState && typeof runtimeState === "object" && "id" in runtimeState) {
       pose.expression = String((runtimeState as { id?: string }).id ?? pose.expression ?? "neutral");
     }
 
@@ -188,7 +219,7 @@ export class Animator {
   }
 }
 
-function emoteDuration(id: EmoteId): number {
+function emoteDuration(id: string): number {
   switch (id) {
     case "startled":
       return 0.55;
@@ -209,6 +240,14 @@ function emoteDuration(id: EmoteId): number {
     default:
       return 1;
   }
+
+}
+
+function emoteProgress(emote: ActiveEmote): number {
+  const u = emote.t / emote.duration;
+  if (u < 0.15) return u / 0.15;
+  if (u > 0.75) return Math.max(0, 1 - (u - 0.75) / 0.25);
+  return 1;
 }
 
 function applyEmote(

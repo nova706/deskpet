@@ -43,6 +43,9 @@ const lab = mountLab(document.querySelector("#lab")!, hal, {
   onPersonality(id) {
     pack = personalityById(id);
   },
+  onBaseState(id) {
+    animator.selectBaseState(id);
+  },
   onLabLock(locked) {
     needs.labLocked = locked;
     director.suppressEmotes = locked;

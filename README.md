@@ -11,7 +11,9 @@ npm run dev
 
 Open the Vite URL, then tap the screen, use PWR/BOOT, or the lab panel. Keyboard: `P` PWR, `B` BOOT, `S` shake, `N` nudge (look).
 
-`npm test` runs needs/mood unit tests.
+`npm test` runs the unit tests.
+
+In the lab, choose a personality's base state independently from temporary emotes. Anime maps moods to SVG base states, while its base-state controls can override that mapping for preview; emotes can be triggered manually or by configured mood, event, and need-drop triggers.
 
 ## Layout
 
@@ -19,7 +21,7 @@ Open the Vite URL, then tap the screen, use PWR/BOOT, or the lab panel. Keyboard
 - `src/core` — needs, `MoodProvider` (`RulesMoodProvider` now; `LlmMoodProvider` stub for LMStudio)
 - `src/animation` — builds `FacePose` (idle life + emotes)
 - `src/render` — draws `FacePose` (Canvas 2D now)
-- `src/personality` — Dasai pack + anime stub
+- `src/personality` — Dasai and anime personality packs, including anime SVG states
 - `src/games` — register a `MiniGame` to add another game
 - `src/emulator` — bezel, battery, IMU, debug lab
 
