@@ -9,6 +9,7 @@ import { createGames } from "./games/registry";
 import { BrowserHal } from "./hardware/browserHal";
 import { personalityById, type PersonalityPack } from "./personality";
 import { CanvasFaceRenderer } from "./render/canvasRenderer";
+import { combineScenes } from "./render/scene";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#screen")!;
 const ctx = canvas.getContext("2d");
@@ -169,8 +170,9 @@ function frame(wall: number): void {
 
   const pose = animator.tick(dt, mood, pack, imu.tiltX, imu.tiltY, simTime);
   const game = director.activeGame();
-  if (game) pose.extras.push(...game.extras());
-  renderer.draw(pose, pack);
+    const personalityScene = pack.render.buildScene(pose, pack.style);
+    const gameScene = game?.scene() ?? null;
+    renderer.draw(combineScenes(personalityScene, gameScene));
 
   lab.render(mood, pack, game ? game.label : "off");
   requestAnimationFrame(frame);

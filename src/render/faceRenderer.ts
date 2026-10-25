@@ -1,7 +1,6 @@
-import type { FacePose } from "../animation/facePose";
-import type { PersonalityPack } from "../personality/types";
+import type { RenderScene } from "./scene";
 
 /** Port surface: Canvas now, LVGL/QSPI later. */
 export interface FaceRenderer {
-  draw(pose: FacePose, personality: PersonalityPack): void;
+    draw(scene: RenderScene): void;
 }

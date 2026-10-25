@@ -10,8 +10,7 @@ export interface DirectorResult {
 
 export class Director {
   private cooldown = 0;
-  private moodTimer = 4;
-  private wasCharging = false;
+    private moodTimer = 4;
   private wasLow = false;
   private lastShake = 0;
   suppressEmotes = false;
@@ -84,9 +83,6 @@ export class Director {
       }
     }
 
-    const charging = all.some((e) => e.kind === "chargeStart");
-    if (charging) this.wasCharging = true;
-    if (all.some((e) => e.kind === "chargeStop")) this.wasCharging = false;
     this.wasLow = mood.id === "lowPower";
 
     if (!play && this.cooldown <= 0 && this.moodTimer <= 0) {

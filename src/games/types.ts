@@ -1,5 +1,6 @@
 import type { FaceExtra } from "../animation/facePose";
 import type { PetEvent } from "../core/types";
+import type { RenderScene } from "../render/scene";
 
 export interface GameTouch {
   x: number;
@@ -14,5 +15,6 @@ export interface MiniGame {
   tick(dt: number): PetEvent[];
   onTouch(touch: GameTouch): PetEvent[];
   extras(): FaceExtra[];
+    scene(): RenderScene | null;
   active(): boolean;
 }

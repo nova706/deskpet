@@ -32,6 +32,9 @@ export interface FacePose {
   /** 0 hidden, + smile, - frown. */
   mouth: number;
   extras: FaceExtra[];
+  expression?: string;
+  expressionPhase?: number;
+  headTilt?: number;
 }
 
 export function defaultEye(): EyePose {
@@ -56,6 +59,9 @@ export function defaultFacePose(): FacePose {
     right: defaultEye(),
     mouth: 0.15,
     extras: [],
+    expression: "neutral",
+    expressionPhase: 0,
+    headTilt: 0,
   };
 }
 

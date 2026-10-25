@@ -125,6 +125,12 @@ export class Animator {
     pose.left = left;
     pose.right = right;
     pose.extras = this.extras.map((e) => ({ ...e }));
+
+    const runtimeState = pack.runtime?.resolve(pose, mood);
+    if (runtimeState && typeof runtimeState === "object" && "id" in runtimeState) {
+      pose.expression = String((runtimeState as { id?: string }).id ?? pose.expression ?? "neutral");
+    }
+
     return pose;
   }
 

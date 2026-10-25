@@ -1,6 +1,7 @@
 import type { FaceExtra } from "../animation/facePose";
 import type { PetEvent } from "../core/types";
 import { DISPLAY_HEIGHT, DISPLAY_WIDTH } from "../display";
+import type { RenderScene } from "../render/scene";
 import type { GameTouch, MiniGame } from "./types";
 
 interface Spark {
@@ -85,4 +86,35 @@ export class BoopSparkGame implements MiniGame {
       },
     ];
   }
+
+    scene(): RenderScene | null {
+        if (!this.spark) return null;
+        const t = 1 - this.spark.life / this.spark.max;
+        const x = this.spark.x * DISPLAY_WIDTH;
+        const y = this.spark.y * DISPLAY_HEIGHT;
+
+        return {
+            primitives: [
+                (ctx) => {
+                    const alpha = Math.max(0, 1 - t * 1.8);
+                    ctx.save();
+                    ctx.globalAlpha = alpha;
+                    ctx.translate(x, y);
+                    ctx.fillStyle = "#ffe08a";
+                    ctx.beginPath();
+                    for (let i = 0; i < 8; i++) {
+                        const ang = (i / 8) * Math.PI * 2;
+                        const r = i % 2 === 0 ? 16 : 6;
+                        const px = Math.cos(ang) * r;
+                        const py = Math.sin(ang) * r;
+                        if (i === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.restore();
+                },
+            ],
+        };
+    }
 }

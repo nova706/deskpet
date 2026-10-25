@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hourSleepBias, NeedsStore } from "./needs";
-import { defaultNeeds } from "./types";
+import { defaultNeeds, type PetEvent } from "./types";
 
 describe("NeedsStore", () => {
   it("decays affection and play over time", () => {
@@ -43,7 +43,7 @@ describe("NeedsStore", () => {
       dtSec: 2,
       hourOfDay: 12,
       secondsSinceInteraction: 0,
-      events: [] as const,
+        events: [] as PetEvent[],
       imuBurst: 0,
     };
     a.tick({ ...base, battery: 0.9, charging: false });
