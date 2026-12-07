@@ -1,9 +1,9 @@
 import "./emulator/device.css";
 import { Animator } from "./animation/animator";
 import { Director } from "./core/director";
-import { NeedsStore } from "./core/needs";
-import { RulesMoodProvider } from "./core/rulesMoodProvider";
-import type { PetEvent } from "./core/types";
+import { EmotionMachine } from "./core/gameMachine";
+import type { PetEvent } from "./core/events";
+import { triggerForEvent, type TriggerSource } from "./core/triggers";
 import { bindDevice, mountLab } from "./emulator/ui";
 import { createGames } from "./games/registry";
 import { BrowserHal } from "./hardware/browserHal";
@@ -16,17 +16,16 @@ const ctx = canvas.getContext("2d");
 if (!ctx) throw new Error("Canvas 2D unavailable");
 
 const hal = new BrowserHal();
-const needs = new NeedsStore();
-const moodProvider = new RulesMoodProvider();
+const gameMachine = new EmotionMachine();
 const animator = new Animator();
 const games = createGames();
 const director = new Director(animator, games);
 const renderer = new CanvasFaceRenderer(ctx);
 let pack: PersonalityPack = personalityById("dasai");
 
-let lastInteract = hal.now();
 let lastCharge = hal.isCharging();
 let lastBattery = hal.getBattery();
+let lastNoise = hal.getNoiseLevel();
 let lastNudge = false;
 let prevTouch = false;
 let simTime = 0;
@@ -47,15 +46,20 @@ const lab = mountLab(document.querySelector("#lab")!, hal, {
     animator.selectBaseState(id);
   },
   onLabLock(locked) {
-    needs.labLocked = locked;
+    gameMachine.labLocked = locked;
     director.suppressEmotes = locked;
   },
-  onNeed(key, value) {
-    needs.labLocked = true;
+  onStat(key, value) {
+    gameMachine.labLocked = true;
     director.suppressEmotes = true;
     const lock = document.querySelector<HTMLInputElement>("#lablock");
     if (lock) lock.checked = true;
-    needs.apply({ [key]: value });
+    gameMachine.setStats({ [key]: value });
+  },
+  onTrigger(trigger) {
+    if (!gameMachine.trigger(trigger, "user")) return;
+    const emote = pack.triggerEmotes?.[trigger];
+    if (emote) animator.play({ id: emote });
   },
   onForceEmote(id) {
     animator.play({ id });
@@ -100,6 +104,7 @@ function frame(wall: number): void {
   const imu = hal.pollImu();
   const charging = hal.isCharging();
   const battery = hal.getBattery();
+  const noiseLevel = hal.getNoiseLevel();
 
   const events: PetEvent[] = [];
   if (buttons.pwrPressed) events.push({ kind: "pwr", at: now });
@@ -117,6 +122,10 @@ function frame(wall: number): void {
     events.push({ kind: "lowBattery", at: now });
   }
   lastBattery = battery;
+  if (noiseLevel >= 0.75 && lastNoise < 0.75) {
+    events.push({ kind: "loudNoise", at: now, magnitude: noiseLevel });
+  }
+  lastNoise = noiseLevel;
 
   if (touch.down && !prevTouch) {
     events.push({ kind: "touch", at: now, x: touch.x, y: touch.y });
@@ -124,61 +133,41 @@ function frame(wall: number): void {
     if (game) {
       events.push(...game.onTouch({ x: touch.x, y: touch.y }));
     }
-    lastInteract = now;
   }
   if (!touch.down && prevTouch) events.push({ kind: "touchUp", at: now });
   prevTouch = touch.down;
-  if (events.some((e) => e.kind === "pwr" || e.kind === "boot" || e.kind === "shake")) {
-    lastInteract = now;
-  }
+  applyEventTriggers(events, gameMachine);
+  gameMachine.tick(dt * 1000, { battery, charging });
+  let state = gameMachine.state();
 
-  const secondsSinceInteraction = (now - lastInteract) / 1000;
-  const hour = hal.wallHour();
-  const imuBurst = imu.shaken ? 1 : imu.nudged ? 0.35 : Math.hypot(imu.tiltX, imu.tiltY) * 0.4;
+  const { gameEvents } = director.tick(dt, state, pack, events, now);
+  applyEventTriggers(gameEvents, gameMachine);
+  gameMachine.tick(0);
+  state = gameMachine.state();
 
-  needs.tick({
-    dtSec: dt,
-    battery,
-    charging,
-    hourOfDay: hour,
-    secondsSinceInteraction,
-    events,
-    imuBurst,
-  });
-
-  const mood = moodProvider.update({
-    needs: needs.needs,
-    battery,
-    charging,
-    secondsSinceInteraction,
-    lastEvents: events,
-    imuBurst,
-    personalityId: pack.id,
-    hourOfDay: hour,
-  });
-
-  const { gameEvents } = director.tick(dt, mood, pack, events, now);
-  for (const ge of gameEvents) {
-    if (ge.kind === "gameHit") lastInteract = now;
-  }
-  needs.tick({
-    dtSec: 0,
-    battery,
-    charging,
-    hourOfDay: hour,
-    secondsSinceInteraction,
-    events: gameEvents,
-    imuBurst: 0,
-  });
-
-  const pose = animator.tick(dt, mood, pack, imu.tiltX, imu.tiltY, simTime);
+  const pose = animator.tick(dt, state, pack, imu.tiltX, imu.tiltY, simTime);
   const game = director.activeGame();
     const personalityScene = pack.render.buildScene(pose, pack.style);
     const gameScene = game?.scene() ?? null;
     renderer.draw(combineScenes(personalityScene, gameScene));
 
-  lab.render(mood, pack, game ? game.label : "off");
+  lab.render(
+    state,
+    pack,
+    game ? game.label : "off",
+    gameMachine.availableTriggers("user"),
+  );
   requestAnimationFrame(frame);
 }
 
 requestAnimationFrame(frame);
+
+function applyEventTriggers(events: PetEvent[], machine: EmotionMachine): void {
+  for (const event of events) {
+    const trigger = triggerForEvent(event.kind);
+    if (!trigger) continue;
+    const source: TriggerSource =
+      event.kind === "gameHit" || event.kind === "gameMiss" ? "game" : "device";
+    machine.trigger(trigger, source);
+  }
+}

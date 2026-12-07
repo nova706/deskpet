@@ -1,5 +1,5 @@
 import type { FaceExtra } from "../animation/facePose";
-import type { PetEvent } from "../core/types";
+import type { PetEvent } from "../core/events";
 import type { RenderScene } from "../render/scene";
 
 export interface GameTouch {

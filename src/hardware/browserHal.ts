@@ -9,6 +9,7 @@ import type {
 export interface BrowserHalState {
   battery: number;
   charging: boolean;
+  noiseLevel: number;
   timeScale: number;
   simHour: number | null;
 }
@@ -17,6 +18,7 @@ export class BrowserHal implements HardwareHAL {
   readonly state: BrowserHalState = {
     battery: 0.82,
     charging: false,
+    noiseLevel: 0,
     timeScale: 1,
     simHour: null,
   };
@@ -38,6 +40,10 @@ export class BrowserHal implements HardwareHAL {
 
   isCharging(): boolean {
     return this.state.charging;
+  }
+
+  getNoiseLevel(): number {
+    return this.state.noiseLevel;
   }
 
   now(): number {

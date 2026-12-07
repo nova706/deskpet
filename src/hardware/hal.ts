@@ -29,6 +29,7 @@ export interface ButtonSample {
 export interface HardwareHAL {
   getBattery(): number;
   isCharging(): boolean;
+  getNoiseLevel(): number;
   pollButtons(): ButtonSample;
   pollTouch(): TouchSample;
   pollImu(): ImuSample;

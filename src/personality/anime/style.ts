@@ -4,11 +4,12 @@ import type { RenderScene } from "../../render/scene";
 import type { PersonalityPack, PersonalityRenderProfile, PersonalityStyle } from "../types";
 import states from "./states.json";
 import {
-  animeBaseStateFor,
   animeBaseStates,
   animeEmoteStateFor,
   animeEmoteStates,
-  animeMoodEmotes,
+  animeEmotionEmotes,
+  animeEmotionStateFor,
+  animeTriggerEmotes,
 } from "./engine";
 
 interface AnimeState {
@@ -196,8 +197,9 @@ export const animePack: PersonalityPack = {
   },
   baseStates: animeBaseStates,
   emoteStates: animeEmoteStates,
-  baseStateFor: animeBaseStateFor,
+  emotionStateFor: animeEmotionStateFor,
   emoteStateFor: animeEmoteStateFor,
+  triggerEmotes: animeTriggerEmotes,
   eventStateEmotes: {
     shake: "dizzy_confused",
     touch: "loving_kiss",
@@ -208,9 +210,6 @@ export const animePack: PersonalityPack = {
     gameHit: "squint_laughing",
     gameStart: "playful_gasp",
   },
-  needDropEmotes: [
-    { need: "play", threshold: 0.14, state: "playful_gasp", mood: "annoyed" },
-  ],
   render: animeRender,
   idle: {
     blinkInterval: [1.1, 3.8],
@@ -220,7 +219,5 @@ export const animePack: PersonalityPack = {
     breathHz: 0.32,
     breathAmp: 0.014,
   },
-  moodEmotes: {
-    ...animeMoodEmotes,
-  },
+  emotionEmotes: animeEmotionEmotes,
 };

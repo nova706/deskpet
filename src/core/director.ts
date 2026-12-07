@@ -1,7 +1,10 @@
 import type { Animator, EmotePlay } from "../animation/animator";
+import type { EmoteId } from "../animation/emotes";
+import type { GameState } from "./gameMachine";
+import type { PetEvent, PetEventKind } from "./events";
 import type { MiniGame } from "../games/types";
 import type { PersonalityPack } from "../personality/types";
-import type { EmoteId, MoodSnapshot, Needs, PetEvent, PetEventKind } from "./types";
+import { triggerForEvent } from "./triggers";
 
 export interface DirectorResult {
   emote: EmotePlay | null;
@@ -10,10 +13,8 @@ export interface DirectorResult {
 
 export class Director {
   private cooldown = 0;
-    private moodTimer = 4;
-  private wasLow = false;
+  private emotionTimer = 4;
   private lastShake = 0;
-  private previousNeeds: Needs | null = null;
   suppressEmotes = false;
 
   constructor(
@@ -23,27 +24,17 @@ export class Director {
 
   tick(
     dt: number,
-    mood: MoodSnapshot,
+    state: GameState,
     pack: PersonalityPack,
     events: PetEvent[],
     now: number,
   ): DirectorResult {
     this.cooldown = Math.max(0, this.cooldown - dt);
-    this.moodTimer -= dt;
+    this.emotionTimer -= dt;
 
     const game = this.games.find((g) => g.active());
     const gameEvents: PetEvent[] = game ? game.tick(dt) : [];
     const all = [...events, ...gameEvents];
-    const previousNeeds = this.previousNeeds;
-    const needDropEmote = previousNeeds
-      ? pack.needDropEmotes?.find(
-          (trigger) =>
-            (!trigger.mood || mood.id === trigger.mood) &&
-            previousNeeds[trigger.need] - mood.needs[trigger.need] >= trigger.threshold,
-        )
-      : undefined;
-    this.previousNeeds = { ...mood.needs };
-
     if (this.suppressEmotes) {
       return { emote: null, gameEvents };
     }
@@ -52,7 +43,7 @@ export class Director {
     let selectedEvent: PetEventKind | null = null;
 
     for (const e of all) {
-      if (e.kind === "shake" && now - this.lastShake > 400) {
+      if ((e.kind === "shake" || e.kind === "loudNoise") && now - this.lastShake > 400) {
         this.lastShake = now;
         play = { id: "startled" };
         selectedEvent = e.kind;
@@ -68,7 +59,9 @@ export class Director {
         this.cooldown = 0.5;
       } else if (e.kind === "touch" && !game) {
         play =
-          mood.id === "happy" || mood.needs.affection > 0.6
+          state.emotion === "JOYFUL" ||
+          state.emotion === "INTIMATE" ||
+          state.stats.social > 60
             ? { id: "hearts" }
             : {
                 id: "look",
@@ -89,12 +82,16 @@ export class Director {
         play = { id: "charged" };
         selectedEvent = e.kind;
         this.cooldown = 1.4;
-      } else if (e.kind === "lowBattery" && !this.wasLow) {
+      } else if (e.kind === "lowBattery") {
         play = { id: "lowBattery" };
         selectedEvent = e.kind;
         this.cooldown = 2;
       } else if (e.kind === "gameHit") {
         play = { id: "happyCrescents" };
+        selectedEvent = e.kind;
+        this.cooldown = 0.7;
+      } else if (e.kind === "gameMiss") {
+        play = { id: "annoyed" };
         selectedEvent = e.kind;
         this.cooldown = 0.7;
       } else if (e.kind === "gameStart") {
@@ -103,20 +100,20 @@ export class Director {
       }
     }
 
-    this.wasLow = mood.id === "lowPower";
-
-    if (needDropEmote) {
-      play = { id: needDropEmote.state };
-      selectedEvent = null;
-      this.cooldown = 1.2;
-    } else if (play && selectedEvent) {
-      const state = pack.eventStateEmotes?.[selectedEvent];
+    if (play && selectedEvent) {
+      const trigger = triggerForEvent(selectedEvent);
+      const mappedTriggerEmote = trigger && pack.triggerEmotes?.[trigger];
+      const state =
+        pack.eventStateEmotes?.[selectedEvent] ??
+        (mappedTriggerEmote
+          ? pack.emoteStateFor?.(mappedTriggerEmote) ?? mappedTriggerEmote
+          : undefined);
       if (state) play = { id: state };
     }
 
-    if (!play && this.cooldown <= 0 && this.moodTimer <= 0) {
-      this.moodTimer = 8 + Math.random() * 10;
-      play = pickMoodEmote(mood, pack);
+    if (!play && this.cooldown <= 0 && this.emotionTimer <= 0) {
+      this.emotionTimer = 8 + Math.random() * 10;
+      play = pickEmotionEmote(state.emotion, pack);
       this.cooldown = 2.5;
     }
 
@@ -141,8 +138,8 @@ export class Director {
   }
 }
 
-function pickMoodEmote(mood: MoodSnapshot, pack: PersonalityPack): EmotePlay {
-  const list = pack.moodEmotes[mood.id] ?? [{ id: "look" as EmoteId, weight: 1 }];
+function pickEmotionEmote(emotion: GameState["emotion"], pack: PersonalityPack): EmotePlay {
+  const list = pack.emotionEmotes[emotion] ?? [{ id: "look" as EmoteId, weight: 1 }];
   const total = list.reduce((s, x) => s + x.weight, 0);
   let r = Math.random() * total;
   for (const item of list) {

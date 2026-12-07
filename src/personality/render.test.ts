@@ -1,10 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { Animator } from "../animation/animator";
 import { defaultFacePose } from "../animation/facePose";
-import { defaultNeeds } from "../core/types";
 import { Director } from "../core/director";
+import type { GameState } from "../core/gameMachine";
+import { BASELINE } from "../core/stats";
 import { personalities } from "./index";
 import states from "./anime/states.json";
+
+function gameState(
+  emotion: GameState["emotion"],
+  stats = { ...BASELINE },
+): GameState {
+  return {
+    emotion,
+    targetEmotion: emotion,
+    stats,
+    rawStats: { ...stats },
+  };
+}
 
 describe("personality render profiles", () => {
   it("exposes distinct scene builders per personality", () => {
@@ -19,51 +32,46 @@ describe("personality render profiles", () => {
     expect(sceneA.background).not.toBe(sceneB.background);
   });
 
-  it("maps moods to base states and cross-fades between them", () => {
+  it("maps game emotions to base states and cross-fades between them", () => {
     const anime = personalities.find((personality) => personality.id === "anime")!;
     const animator = new Animator();
-    const happy = animator.tick(
-      0.016,
-      { id: "happy", intensity: 1, needs: defaultNeeds() },
-      anime,
-      0,
-      0,
-      0,
-    );
-    const sleepy = animator.tick(
-      0.1,
-      { id: "sleepy", intensity: 1, needs: defaultNeeds() },
-      anime,
-      0,
-      0,
-      0.1,
-    );
-    const settling = animator.tick(
-      0.1,
-      { id: "sleepy", intensity: 1, needs: defaultNeeds() },
-      anime,
-      0,
-      0,
-      0.2,
-    );
+    const joyful = animator.tick(0.016, gameState("JOYFUL"), anime, 0, 0, 0);
+    const tired = animator.tick(0.1, gameState("TIRED"), anime, 0, 0, 0.1);
+    const settling = animator.tick(0.1, gameState("TIRED"), anime, 0, 0, 0.2);
 
-    expect(happy.baseState).toBe("happy_default");
-    expect(happy.baseStateFrom).toBe("happy_default");
-    expect(happy.baseStatePhase).toBe(1);
-    expect(sleepy.baseStateFrom).toBe("happy_default");
-    expect(sleepy.baseState).toBe("sleepy_sigh");
-    expect(sleepy.baseStatePhase).toBe(0);
-    expect(anime.render.buildScene(sleepy, anime.style).primitives).toHaveLength(2);
+    expect(joyful.baseState).toBe("joyful");
+    expect(joyful.baseStateFrom).toBe("joyful");
+    expect(joyful.baseStatePhase).toBe(1);
+    expect(tired.baseStateFrom).toBe("joyful");
+    expect(tired.baseState).toBe("tired_uwu");
+    expect(tired.baseStatePhase).toBe(0);
+    expect(anime.render.buildScene(tired, anime.style).primitives).toHaveLength(2);
     expect(settling.baseStatePhase).toBeCloseTo(0.1 / 0.24);
   });
 
-  it("provides independent selectors for all 25 anime states", () => {
+  it("maps game emotions to personality-specific expressions", () => {
+    const anime = personalities.find((personality) => personality.id === "anime")!;
+    const pose = new Animator().tick(
+      0.016,
+      gameState("INTIMATE"),
+      anime,
+      0,
+      0,
+      0,
+    );
+
+    expect(pose.baseState).toBe("love_struck");
+  });
+
+  it("provides independent selectors for all configured anime states", () => {
     const anime = personalities.find((personality) => personality.id === "anime")!;
     const baseStates = anime.baseStates ?? [];
     const emoteStates = anime.emoteStates ?? [];
 
-    expect(baseStates.length + emoteStates.length).toBe(25);
-    expect(new Set([...baseStates, ...emoteStates].map((state) => state.id)).size).toBe(25);
+    expect(baseStates.length + emoteStates.length).toBe(Object.keys(states.emotes).length);
+    expect(new Set([...baseStates, ...emoteStates].map((state) => state.id)).size).toBe(
+      Object.keys(states.emotes).length,
+    );
   });
 
   it("resolves every path referenced by anime states", () => {
@@ -78,111 +86,56 @@ describe("personality render profiles", () => {
     }
   });
 
-  it("layers triggered anime emotes over the mood base state", () => {
+  it("layers triggered anime emotes over the emotion base state", () => {
     const anime = personalities.find((personality) => personality.id === "anime")!;
     const animator = new Animator();
     animator.play({ id: "hearts" });
 
-    const pose = animator.tick(
-      0.016,
-      { id: "idle", intensity: 1, needs: defaultNeeds() },
-      anime,
-      0,
-      0,
-      0,
-    );
+    const pose = animator.tick(0.016, gameState("CONTENT"), anime, 0, 0, 0);
 
-    expect(pose.baseState).toBe("neutral_blank");
+    expect(pose.baseState).toBe("smug_content");
     expect(pose.emoteState).toBe("loving_kiss");
     expect(pose.emoteStatePhase).toBeGreaterThan(0);
   });
 
-  it("allows the lab to override the mood-driven base state", () => {
+  it("allows the lab to override the emotion-driven base state", () => {
     const anime = personalities.find((personality) => personality.id === "anime")!;
     const animator = new Animator();
     animator.selectBaseState("furious_glare");
 
-    const pose = animator.tick(
-      0.016,
-      { id: "happy", intensity: 1, needs: defaultNeeds() },
-      anime,
-      0,
-      0,
-      0,
-    );
+    const pose = animator.tick(0.016, gameState("JOYFUL"), anime, 0, 0, 0);
 
     expect(pose.baseState).toBe("furious_glare");
     expect(pose.emoteState).toBeUndefined();
   });
 
-  it("uses the lovey base state for happy moods with high affection", () => {
-    const anime = personalities.find((personality) => personality.id === "anime")!;
-    const animator = new Animator();
-    const needs = { ...defaultNeeds(), affection: 0.9 };
-
-    const pose = animator.tick(
-      0.016,
-      { id: "happy", intensity: 1, needs },
-      anime,
-      0,
-      0,
-      0,
-    );
-
-    expect(pose.baseState).toBe("love_struck");
-  });
-
-  it("plays a shake emote independently of the selected base mood", () => {
+  it("plays a shake emote independently of the current emotion", () => {
     const anime = personalities.find((personality) => personality.id === "anime")!;
     const animator = new Animator();
     const director = new Director(animator, []);
 
     director.tick(
       0.016,
-      { id: "annoyed", intensity: 1, needs: defaultNeeds() },
+      gameState("MAD"),
       anime,
       [{ kind: "shake", at: 1000 }],
       1000,
     );
-    const pose = animator.tick(
-      0.016,
-      { id: "annoyed", intensity: 1, needs: defaultNeeds() },
-      anime,
-      0,
-      0,
-      0.016,
-    );
+    const pose = animator.tick(0.016, gameState("MAD"), anime, 0, 0, 0.016);
 
     expect(pose.baseState).toBe("furious_glare");
     expect(pose.emoteState).toBe("dizzy_confused");
   });
 
-  it("triggers configured emotes when a mood need drops", () => {
+  it("selects random emotes from the current emotion's state pool", () => {
     const anime = personalities.find((personality) => personality.id === "anime")!;
     const animator = new Animator();
     const director = new Director(animator, []);
-    const angryMood = (play: number) => ({
-      id: "annoyed" as const,
-      intensity: 1,
-      needs: { ...defaultNeeds(), play },
-    });
+    const state = gameState("JOYFUL");
 
-    director.tick(0.016, angryMood(0.8), anime, [], 0);
-    director.tick(0.016, angryMood(0.6), anime, [], 16);
-    const pose = animator.tick(0.016, angryMood(0.6), anime, 0, 0, 0.032);
+    director.tick(5, state, anime, [], 5000);
+    const pose = animator.tick(0.016, state, anime, 0, 0, 5.016);
 
-    expect(pose.emoteState).toBe("playful_gasp");
-  });
-
-  it("selects random emotes from the current mood's state pool", () => {
-    const anime = personalities.find((personality) => personality.id === "anime")!;
-    const animator = new Animator();
-    const director = new Director(animator, []);
-    const mood = { id: "happy" as const, intensity: 1, needs: defaultNeeds() };
-
-    director.tick(5, mood, anime, [], 5000);
-    const pose = animator.tick(0.016, mood, anime, 0, 0, 5.016);
-
-    expect(anime.emoteStates?.some((state) => state.id === pose.emoteState)).toBe(true);
+    expect(anime.emoteStates?.some((option) => option.id === pose.emoteState)).toBe(true);
   });
 });

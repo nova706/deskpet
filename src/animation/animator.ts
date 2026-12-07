@@ -1,5 +1,5 @@
-import type { MoodSnapshot } from "../core/types";
-import { lerp } from "../core/types";
+import type { GameState } from "../core/gameMachine";
+import { lerp } from "./math";
 import type { PersonalityPack } from "../personality/types";
 import {
   defaultEye,
@@ -9,7 +9,7 @@ import {
   type FaceExtra,
   type FacePose,
 } from "./facePose";
-import { idleParamsFromMood, type IdleParams } from "./idle";
+import { idleParamsFromState, type IdleParams } from "./idle";
 
 export interface EmotePlay {
   id: string;
@@ -76,13 +76,13 @@ export class Animator {
 
   tick(
     dt: number,
-    mood: MoodSnapshot,
+    state: GameState,
     pack: PersonalityPack,
     tiltX: number,
     tiltY: number,
     timeSec: number,
   ): FacePose {
-    const idle = idleParamsFromMood(mood, pack.idle, tiltX, tiltY);
+    const idle = idleParamsFromState(state.emotion, state.stats, pack.idle, tiltX, tiltY);
     this.advanceIdle(dt, idle);
     this.advanceEmote(dt);
     this.advanceExtras(dt);
@@ -105,18 +105,31 @@ export class Animator {
       eye.lookX = this.gazeX + idle.gazeBiasX;
       eye.lookY = this.gazeY + idle.gazeBiasY;
       eye.pupilScale = idle.pupilScale;
-      eye.squint = mood.id === "annoyed" ? 0.25 : mood.needs.calm < 0.4 ? 0.12 : 0;
+      eye.squint = state.emotion === "MAD"
+        ? 0.25
+        : state.stats.confidence < 40
+          ? 0.12
+          : 0;
     }
 
-    if (mood.id === "annoyed") {
+    if (state.emotion === "MAD") {
       left.brow = -0.45;
       right.brow = -0.45;
       pose.mouth = -0.35;
-    } else if (mood.id === "lonely") {
+    } else if (
+      state.emotion === "BORED" ||
+      state.emotion === "DISAPPOINTED" ||
+      state.emotion === "HURT" ||
+      state.emotion === "DEPRESSED" ||
+      state.emotion === "DESPAIR"
+    ) {
       pose.mouth = -0.15;
       left.lookY += 0.08;
       right.lookY += 0.08;
-    } else if (mood.id === "happy" || mood.id === "playful") {
+    } else if (
+      state.emotion === "JOYFUL" ||
+      state.emotion === "INTIMATE"
+    ) {
       pose.mouth = 0.35;
     } else {
       pose.mouth = 0.12;
@@ -134,7 +147,9 @@ export class Animator {
     pose.right = right;
     pose.extras = this.extras.map((e) => ({ ...e }));
 
-    const targetBaseState = this.selectedBaseState ?? pack.baseStateFor?.(mood);
+    const targetBaseState =
+      this.selectedBaseState ??
+      pack.emotionStateFor?.(state.emotion);
     if (targetBaseState) {
       if (!this.baseState) {
         this.baseState = targetBaseState;
@@ -157,7 +172,7 @@ export class Animator {
       pose.emoteStatePhase = this.emote ? emoteProgress(this.emote) : 0;
     }
 
-    const runtimeState = pack.runtime?.resolve(pose, mood);
+    const runtimeState = pack.runtime?.resolve(pose, state);
     if (!targetBaseState && runtimeState && typeof runtimeState === "object" && "id" in runtimeState) {
       pose.expression = String((runtimeState as { id?: string }).id ?? pose.expression ?? "neutral");
     }

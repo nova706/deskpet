@@ -13,16 +13,18 @@ Open the Vite URL, then tap the screen, use PWR/BOOT, or the lab panel. Keyboard
 
 `npm test` runs the unit tests.
 
-In the lab, choose a personality's base state independently from temporary emotes. Anime maps moods to SVG base states, while its base-state controls can override that mapping for preview; emotes can be triggered manually or by configured mood, event, and need-drop triggers.
+In the lab, edit stats, fire user-available triggers, and choose a personality's base state independently from temporary emotes. Anime maps game emotions to SVG expressions; base-state controls can override that mapping for preview.
 
 ## Layout
 
-- `src/hardware` — `HardwareHAL` (browser emulator now, ESP32 later)
-- `src/core` — needs, `MoodProvider` (`RulesMoodProvider` now; `LlmMoodProvider` stub for LMStudio)
+- `src/hardware` — normalized `HardwareHAL` inputs (browser emulator now, ESP32 later)
+- `src/core` — hardware-independent game rules: bounded stats, time drift, trigger gating, and emotion transitions through the ladder
 - `src/animation` — builds `FacePose` (idle life + emotes)
 - `src/render` — draws `FacePose` (Canvas 2D now)
 - `src/personality` — Dasai and anime personality packs, including anime SVG states
 - `src/games` — register a `MiniGame` to add another game
 - `src/emulator` — bezel, battery, IMU, debug lab
 
-Iterate the Mochi face in `src/personality/dasai/style.ts`. Lab-lock needs to change blink/gaze without firing emotes.
+The runtime flow is `HardwareHAL` inputs → `PetEvent`/domain triggers → `EmotionMachine` stats and emotion → `PersonalityPack` expression and emote mapping → animation/rendering. The emotion machine owns its time-based drift and trigger cooldowns; personality packs only decide how a resulting emotion or trigger is shown. Add new board-specific input sampling in the HAL and translate it to the existing event/trigger contract at the app boundary.
+
+Iterate the Mochi face in `src/personality/dasai/style.ts`. Lab-lock pauses simulation drift and automatic emotes while allowing direct stat and emotion preview.

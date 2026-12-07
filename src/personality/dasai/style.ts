@@ -191,6 +191,21 @@ const dasaiRender: PersonalityRenderProfile = {
 export const dasaiPack: PersonalityPack = {
   id: "dasai",
   label: "Dasai",
+  triggerEmotes: {
+    FEED: "charged",
+    PLAY: "happyCrescents",
+    PET: "hearts",
+    PRAISE: "happyCrescents",
+    SCOLD: "annoyed",
+    GIFT: "charged",
+    WIN_GAME: "happyCrescents",
+    LOSE_GAME: "annoyed",
+    LOUD_NOISE: "startled",
+    SHAKE: "startled",
+    NUDGE: "look",
+    NAP: "sleepy",
+    IGNORE_TICK: "sleepy",
+  },
   style: {
     background: "#211a17",
     eyeFill: "#f4f1ea",
@@ -216,20 +231,21 @@ export const dasaiPack: PersonalityPack = {
     breathHz: 0.28,
     breathAmp: 0.018,
   },
-  moodEmotes: {
-    idle: [{ id: "look", weight: 1 }],
-    happy: [
+  emotionEmotes: {
+    JOYFUL: [
       { id: "happyCrescents", weight: 3 },
       { id: "hearts", weight: 1 },
     ],
-    lonely: [{ id: "look", weight: 2 }, { id: "sleepy", weight: 1 }],
-    sleepy: [{ id: "sleepy", weight: 3 }],
-    startled: [{ id: "startled", weight: 1 }],
-    lowPower: [{ id: "lowBattery", weight: 1 }],
-    playful: [
-      { id: "look", weight: 2 },
-      { id: "happyCrescents", weight: 1 },
-    ],
-    annoyed: [{ id: "annoyed", weight: 1 }],
+    INTIMATE: [{ id: "hearts", weight: 3 }, { id: "happyCrescents", weight: 1 }],
+    PEACEFUL: [{ id: "sleepy", weight: 2 }, { id: "look", weight: 1 }],
+    CONTENT: [{ id: "look", weight: 1 }],
+    BORED: [{ id: "look", weight: 2 }, { id: "sleepy", weight: 1 }],
+    DISAPPOINTED: [{ id: "annoyed", weight: 1 }, { id: "look", weight: 1 }],
+    HURT: [{ id: "sleepy", weight: 1 }, { id: "look", weight: 1 }],
+    DEPRESSED: [{ id: "sleepy", weight: 2 }],
+    DESPAIR: [{ id: "lowBattery", weight: 1 }],
+    MAD: [{ id: "annoyed", weight: 1 }],
+    IDLE: [{ id: "look", weight: 1 }],
+    TIRED: [{ id: "sleepy", weight: 3 }],
   },
 };

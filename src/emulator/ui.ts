@@ -1,4 +1,7 @@
-import { NEED_KEYS, type EmoteId, type MoodSnapshot, type Needs } from "../core/types";
+import type { EmoteId } from "../animation/emotes";
+import type { GameState } from "../core/gameMachine";
+import { STAT_KEYS, type Stats } from "../core/stats";
+import { TRIGGER_RULES, type Trigger } from "../core/triggers";
 import type { BrowserHal } from "../hardware/browserHal";
 import { personalities, type PersonalityPack } from "../personality";
 
@@ -6,7 +9,8 @@ export interface LabHooks {
   onPersonality(id: string): void;
   onBaseState(id: string | null): void;
   onLabLock(locked: boolean): void;
-  onNeed(key: keyof Needs, value: number): void;
+  onStat(key: keyof Stats, value: number): void;
+  onTrigger(trigger: Trigger): void;
   onForceEmote(id: string): void;
   onBoop(): void;
   onNudge(): void;
@@ -24,12 +28,18 @@ const EMOTES: EmoteId[] = [
 ];
 
 export function mountLab(root: HTMLElement, hal: BrowserHal, hooks: LabHooks): {
-  render(mood: MoodSnapshot, pack: PersonalityPack, gameLabel: string): void;
+  render(
+    state: GameState,
+    pack: PersonalityPack,
+    gameLabel: string,
+    availableTriggers: Trigger[],
+  ): void;
 } {
   root.innerHTML = `
     <h2>Hardware</h2>
     <div class="row"><label>Battery <span id="bat-v"></span></label><input id="battery" type="range" min="0" max="100" value="${Math.round(hal.state.battery * 100)}" /></div>
     <label class="check"><input id="charging" type="checkbox" ${hal.state.charging ? "checked" : ""} /> Charging</label>
+    <div class="row"><label>Noise level</label><input id="noise" type="range" min="0" max="100" value="${Math.round(hal.state.noiseLevel * 100)}" /></div>
     <div class="row"><label>Time scale</label><input id="timescale" type="range" min="1" max="20" step="1" value="${hal.state.timeScale}" /></div>
     <div class="row"><label>Tilt X</label><input id="tiltx" type="range" min="-100" max="100" value="0" /></div>
     <div class="row"><label>Tilt Y</label><input id="tilty" type="range" min="-100" max="100" value="0" /></div>
@@ -45,26 +55,43 @@ export function mountLab(root: HTMLElement, hal: BrowserHal, hooks: LabHooks): {
     <div class="row">
       <label>Base state</label>
       <button type="button" id="base-prev" aria-label="Previous base state">‹</button>
-      <select id="base-state"><option value="">Mood driven</option></select>
+      <select id="base-state"><option value="">Emotion driven</option></select>
       <button type="button" id="base-next" aria-label="Next base state">›</button>
     </div>
     <div class="row">
       <label>Force emote</label>
       <select id="emote"><option value="">—</option></select>
     </div>
-    <h2>Mood</h2>
-    <div class="row"><span>Now</span><span class="mood" id="mood-id">idle</span></div>
+    <h2>Game</h2>
+    <div class="row"><span>Emotion</span><span class="mood" id="emotion-id">CONTENT</span></div>
+    <div class="row"><span>Target</span><span id="target-emotion">CONTENT</span></div>
     <div class="row"><span>Game</span><span id="game-label">off</span></div>
-    <label class="check"><input id="lablock" type="checkbox" /> Lab-lock needs (idle only, no emotes)</label>
+    <label class="check"><input id="lablock" type="checkbox" /> Pause game simulation (no emotes)</label>
+    <div class="row" id="triggers"></div>
+    <h2>Stats</h2>
     <div class="bars" id="bars"></div>
   `;
 
   const bars = root.querySelector("#bars")!;
-  for (const key of NEED_KEYS) {
+  for (const key of STAT_KEYS) {
     const row = document.createElement("div");
     row.className = "bar";
-    row.innerHTML = `<span>${key}</span><div class="track"><div class="fill" data-k="${key}"></div></div><input data-need="${key}" type="range" min="0" max="100" value="50" />`;
+    row.innerHTML = `<span>${key}</span><div class="track"><div class="fill" data-k="${key}"></div></div><input data-stat="${key}" type="range" min="0" max="100" value="50" />`;
     bars.appendChild(row);
+  }
+
+  const triggerRoot = root.querySelector("#triggers")!;
+  const userTriggers = (Object.keys(TRIGGER_RULES) as Trigger[]).filter(
+    (trigger) => TRIGGER_RULES[trigger].userTriggerable,
+  );
+  const triggerButtons = new Map<Trigger, HTMLButtonElement>();
+  for (const trigger of userTriggers) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = trigger.replaceAll("_", " ");
+    button.addEventListener("click", () => hooks.onTrigger(trigger));
+    triggerRoot.appendChild(button);
+    triggerButtons.set(trigger, button);
   }
 
   const $ = <T extends HTMLElement>(sel: string) => root.querySelector(sel) as T;
@@ -89,6 +116,9 @@ export function mountLab(root: HTMLElement, hal: BrowserHal, hooks: LabHooks): {
   });
   $("#charging").addEventListener("change", (e) => {
     hal.state.charging = (e.target as HTMLInputElement).checked;
+  });
+  $("#noise").addEventListener("input", (e) => {
+    hal.state.noiseLevel = Number((e.target as HTMLInputElement).value) / 100;
   });
   $("#timescale").addEventListener("input", (e) => {
     hal.state.timeScale = Number((e.target as HTMLInputElement).value);
@@ -134,32 +164,37 @@ export function mountLab(root: HTMLElement, hal: BrowserHal, hooks: LabHooks): {
   $("#lablock").addEventListener("change", (e) => {
     hooks.onLabLock((e.target as HTMLInputElement).checked);
   });
-  root.querySelectorAll<HTMLInputElement>("input[data-need]").forEach((el) => {
+  root.querySelectorAll<HTMLInputElement>("input[data-stat]").forEach((el) => {
     el.addEventListener("input", () => {
-      hooks.onNeed(el.dataset.need as keyof Needs, Number(el.value) / 100);
+      hooks.onStat(el.dataset.stat as keyof Stats, Number(el.value));
     });
   });
 
   return {
-    render(mood, pack, gameLabel) {
+    render(state, pack, gameLabel, availableTriggers) {
       if (displayedPackId !== pack.id) {
         displayedPackId = pack.id;
-        setOptions(baseSelect, "Mood driven", pack.baseStates ?? []);
+        setOptions(baseSelect, "Emotion driven", pack.baseStates ?? []);
         setOptions(
           emoteSelect,
           "—",
           pack.emoteStates ?? EMOTES.map((id) => ({ id, label: id })),
         );
       }
-      $("#mood-id").textContent = `${mood.id} ${(mood.intensity * 100).toFixed(0)}%`;
+      $("#emotion-id").textContent = state.emotion;
+      $("#target-emotion").textContent = state.targetEmotion;
       $("#game-label").textContent = gameLabel;
       $("#bat-v").textContent = `${Math.round(hal.state.battery * 100)}%`;
-      for (const key of NEED_KEYS) {
-        const v = mood.needs[key];
+      for (const key of STAT_KEYS) {
+        const v = state.stats[key];
         const fill = root.querySelector<HTMLElement>(`.fill[data-k="${key}"]`);
-        const slider = root.querySelector<HTMLInputElement>(`input[data-need="${key}"]`);
-        if (fill) fill.style.width = `${v * 100}%`;
-        if (slider && document.activeElement !== slider) slider.value = String(Math.round(v * 100));
+        const slider = root.querySelector<HTMLInputElement>(`input[data-stat="${key}"]`);
+        if (fill) fill.style.width = `${v}%`;
+        if (slider && document.activeElement !== slider) slider.value = String(Math.round(v));
+      }
+      const available = new Set(availableTriggers);
+      for (const [trigger, button] of triggerButtons) {
+        button.disabled = !available.has(trigger);
       }
     },
   };
