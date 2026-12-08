@@ -1,0 +1,188 @@
+import { ALL_EMOTIONS, Emotion } from "../core/contracts/Emotion";
+import type { EngineSnapshot } from "../core/contracts/EngineSnapshot";
+import type { StatKey } from "../core/contracts/PersonalityTuning";
+import { Trigger } from "../core/contracts/Trigger";
+import { STAT_KEYS } from "../core/models/StatVector";
+import type { PetEngine } from "../core/PetEngine";
+import type { BrowserHal } from "./BrowserHal";
+
+export class DevLabPanel {
+    private readonly emotionEl: HTMLElement;
+    private readonly batteryValEl: HTMLElement;
+    private readonly pauseCheckbox: HTMLInputElement;
+    private readonly emotionSelect: HTMLSelectElement;
+
+    constructor(
+        private readonly root: HTMLElement,
+        private readonly hal: BrowserHal,
+        private readonly engine: PetEngine,
+    ) {
+        this.root.innerHTML = `
+      <h2>Hardware</h2>
+      <div class="row"><label>Battery <span id="bat-v">82%</span></label><input id="battery" type="range" min="0" max="100" value="82" /></div>
+      <label class="check"><input id="charging" type="checkbox" /> Charging</label>
+      <div class="row"><label>Noise level</label><input id="noise" type="range" min="0" max="100" value="0" /></div>
+      <div class="row"><label>Time scale</label><input id="timescale" type="range" min="1" max="20" step="1" value="1" /></div>
+      <div class="row"><label>Tilt X</label><input id="tiltx" type="range" min="-100" max="100" value="0" /></div>
+      <div class="row"><label>Tilt Y</label><input id="tilty" type="range" min="-100" max="100" value="0" /></div>
+      <div class="row">
+        <button type="button" id="shake">Shake IMU</button>
+        <button type="button" id="nudge">Nudge</button>
+      </div>
+      <h2>Physics Scenarios</h2>
+      <div class="row" style="flex-wrap: wrap; gap: 6px;">
+        <button type="button" id="sim-turn-l">↰ Car Turn L</button>
+        <button type="button" id="sim-turn-r">↱ Car Turn R</button>
+        <button type="button" id="sim-brake">🛑 Hard Brake</button>
+        <button type="button" id="sim-drop">⬇️ Drop & Crash</button>
+      </div>
+      <h2>Emotion Preview</h2>
+      <div class="row"><span>Active</span><span class="mood" id="emotion-id">CONTENT</span></div>
+      <div class="row">
+        <button type="button" id="emo-prev" aria-label="Previous emotion">‹</button>
+        <select id="emo-select" style="flex: 1;">
+          <option value="">Auto (Stat-driven)</option>
+          ${ALL_EMOTIONS.map((e) => `<option value="${e}">${e}</option>`).join("")}
+        </select>
+        <button type="button" id="emo-next" aria-label="Next emotion">›</button>
+      </div>
+      <label class="check"><input id="lablock" type="checkbox" /> Pause stat drift</label>
+      <h2>All Triggers</h2>
+      <div class="row" style="flex-wrap: wrap; gap: 6px;" id="triggers"></div>
+      <h2>Stats</h2>
+      <div class="bars" id="bars"></div>
+    `;
+
+        this.emotionEl = this.root.querySelector("#emotion-id")!;
+        this.batteryValEl = this.root.querySelector("#bat-v")!;
+        this.pauseCheckbox = this.root.querySelector("#lablock")!;
+        this.emotionSelect = this.root.querySelector("#emo-select")!;
+
+        this.buildStatBars();
+        this.buildTriggerButtons();
+        this.bindEmotionPreview();
+        this.bindHardwareInputs();
+    }
+
+    update(snapshot: EngineSnapshot): void {
+        this.emotionEl.textContent = snapshot.emotion;
+        this.batteryValEl.textContent = `${Math.round(this.hal.battery * 100)}%`;
+
+        for (const key of STAT_KEYS) {
+            const value = snapshot.stats[key];
+            const fill = this.root.querySelector<HTMLElement>(`.fill[data-k="${key}"]`);
+            const slider = this.root.querySelector<HTMLInputElement>(`input[data-stat="${key}"]`);
+            const valEl = this.root.querySelector<HTMLElement>(`.stat-val[data-k="${key}"]`);
+            if (fill) fill.style.width = `${value}%`;
+            if (valEl) valEl.textContent = String(Math.round(value));
+            if (slider && document.activeElement !== slider) {
+                slider.value = String(Math.round(value));
+            }
+        }
+    }
+
+    private bindEmotionPreview(): void {
+        const applySelection = () => {
+            const val = this.emotionSelect.value as Emotion | "";
+            this.engine.forceEmotion(val || null);
+        };
+
+        this.emotionSelect.addEventListener("change", applySelection);
+
+        const cycle = (dir: number) => {
+            const count = ALL_EMOTIONS.length;
+            const currentIdx = this.emotionSelect.selectedIndex - 1;
+            const nextIdx =
+                currentIdx < 0
+                    ? dir > 0
+                        ? 0
+                        : count - 1
+                    : (currentIdx + dir + count) % count;
+
+            this.emotionSelect.selectedIndex = nextIdx + 1;
+            applySelection();
+        };
+
+        this.root.querySelector("#emo-prev")!.addEventListener("click", () => cycle(-1));
+        this.root.querySelector("#emo-next")!.addEventListener("click", () => cycle(1));
+    }
+
+    private buildStatBars(): void {
+        const barsRoot = this.root.querySelector("#bars")!;
+        for (const key of STAT_KEYS) {
+            const row = document.createElement("div");
+            row.className = "bar";
+            row.innerHTML = `
+        <span>${key}</span>
+        <div class="track">
+          <div class="fill" data-k="${key}"></div>
+          <input data-stat="${key}" type="range" min="0" max="100" value="50" />
+        </div>
+        <span class="stat-val" data-k="${key}">50</span>
+      `;
+            const input = row.querySelector("input")!;
+            input.addEventListener("input", () => {
+                this.engine.paused = true;
+                this.pauseCheckbox.checked = true;
+                this.engine.setStat(key as StatKey, Number(input.value));
+            });
+            barsRoot.appendChild(row);
+        }
+    }
+
+    private buildTriggerButtons(): void {
+        const triggerRoot = this.root.querySelector("#triggers")!;
+        for (const trigger of Object.values(Trigger)) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = trigger.replaceAll("_", " ");
+            btn.addEventListener("click", () => {
+                // Clear any manual emotion lock so trigger reactions & stat shifts are visible
+                if (this.emotionSelect.value !== "") {
+                    this.emotionSelect.value = "";
+                    this.engine.forceEmotion(null);
+                }
+                this.engine.trigger(trigger, 0);
+            });
+            triggerRoot.appendChild(btn);
+        }
+
+        const playGameBtn = document.createElement("button");
+        playGameBtn.type = "button";
+        playGameBtn.textContent = "🎮 PLAY GAME";
+        playGameBtn.addEventListener("click", () => this.engine.requestGame());
+        triggerRoot.appendChild(playGameBtn);
+    }
+
+    private bindHardwareInputs(): void {
+        const bindRange = (id: string, onChange: (val: number) => void) => {
+            const el = this.root.querySelector<HTMLInputElement>(id)!;
+            el.addEventListener("input", () => onChange(Number(el.value)));
+        };
+
+        bindRange("#battery", (v) => (this.hal.battery = v / 100));
+        bindRange("#noise", (v) => (this.hal.noiseLevel = v / 100));
+        bindRange("#timescale", (v) => (this.hal.timeScale = v));
+
+        const tiltx = this.root.querySelector<HTMLInputElement>("#tiltx")!;
+        const tilty = this.root.querySelector<HTMLInputElement>("#tilty")!;
+        const syncTilt = () => this.hal.setTilt(Number(tiltx.value) / 100, Number(tilty.value) / 100);
+        tiltx.addEventListener("input", syncTilt);
+        tilty.addEventListener("input", syncTilt);
+
+        this.root.querySelector<HTMLInputElement>("#charging")!.addEventListener("change", (e) => {
+            this.hal.charging = (e.target as HTMLInputElement).checked;
+        });
+
+        this.pauseCheckbox.addEventListener("change", () => {
+            this.engine.paused = this.pauseCheckbox.checked;
+        });
+
+        this.root.querySelector("#shake")!.addEventListener("click", () => this.hal.shake());
+        this.root.querySelector("#nudge")!.addEventListener("click", () => this.hal.nudge());
+        this.root.querySelector("#sim-turn-l")!.addEventListener("click", () => this.hal.simulateCarTurn(-1));
+        this.root.querySelector("#sim-turn-r")!.addEventListener("click", () => this.hal.simulateCarTurn(1));
+        this.root.querySelector("#sim-brake")!.addEventListener("click", () => this.hal.simulateHardBrake());
+        this.root.querySelector("#sim-drop")!.addEventListener("click", () => this.hal.simulateDropAndCrash());
+    }
+}
