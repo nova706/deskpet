@@ -146,7 +146,7 @@ export class OrbBotRenderer implements PetRenderer {
         height: number,
         snapshot: EngineSnapshot,
     ): void {
-        ctx.fillStyle = "#06070a";
+        ctx.fillStyle = "#050608";
         ctx.fillRect(0, 0, width, height);
 
         const hab = snapshot.habitat;

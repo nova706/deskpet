@@ -165,11 +165,13 @@ body {
 
 /* Pure Standalone Device Mode (Phones & ?phone=1) */
 html:has(body.phone-mode) {
-    background: #06070a;
+    background: #050608;
 }
 
 body.phone-mode {
-    background: #06070a;
+    padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
+        background: #050608;
     height: 100dvh;
     overflow: hidden;
     display: flex;
@@ -223,7 +225,7 @@ body.phone-mode #screen {
     height: auto;
     aspect-ratio: 368 / 448;
     border-radius: 0;
-    background: #06070a;
+    background: #050608;
 }
 
 /* Lab Panel Styles (Desktop Emulator) */

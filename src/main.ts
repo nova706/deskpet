@@ -5,6 +5,31 @@ import { OrbBotCartridge } from "./pets/orb-bot/OrbBotCartridge";
 import { BrowserHal } from "./simulator/BrowserHal";
 import { DevLabPanel } from "./simulator/DevLabPanel";
 import { MobileDeviceHal } from "./simulator/MobileDeviceHal";
+import { registerSW } from "virtual:pwa-register";
+
+if ("serviceWorker" in navigator) {
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!refreshing) {
+            refreshing = true;
+            window.location.reload();
+        }
+    });
+}
+
+const updateSW = registerSW({
+    immediate: true,
+    onRegisteredSW(_swUrl, registration) {
+        if (!registration) return;
+
+        // Check for a new GitHub deploy whenever the PWA is opened/resumed from background
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") {
+                void registration.update();
+            }
+        });
+    },
+});
 
 const canvas = document.querySelector<HTMLCanvasElement>("#screen")!;
 const ctx = canvas.getContext("2d");
