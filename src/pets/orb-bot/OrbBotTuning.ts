@@ -8,6 +8,7 @@ import { Trigger } from "../../core/contracts/Trigger";
 
 export class OrbBotTuning implements PersonalityTuning {
 
+    independence = 0.45;
     lowBatteryDrainMultiplier = 1.25;
 
     readonly driftMultiplier: Partial<Record<StatKey, number>> = {

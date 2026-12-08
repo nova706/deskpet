@@ -1,10 +1,11 @@
-import { Activity } from "../../core/contracts/Activity";
 import { Emotion } from "../../core/contracts/Emotion";
 import type { EngineSnapshot } from "../../core/contracts/EngineSnapshot";
 import { DISPLAY_HEIGHT, DISPLAY_WIDTH } from "../../core/contracts/HardwareHAL";
-import type { PetRenderer } from "../../core/contracts/PetRenderer";
+import type { HabitatController, PetRenderer } from "../../core/contracts/PetRenderer";
 import { Trigger } from "../../core/contracts/Trigger";
+import { OrbActivity } from "./activities/OrbActivityIds";
 import { LabyrinthPainter } from "./games/LabyrinthPainter";
+import { HabitatEnclosurePainter } from "./render/HabitatEnclosurePainter";
 import {
     OrbActivityChoreographer,
     type ActivityChoreography,
@@ -12,8 +13,7 @@ import {
 import { OrbBodyPainter } from "./render/OrbBodyPainter";
 import { OrbEmoteDirector, type OrbKinematics } from "./render/OrbEmoteDirector";
 import { OrbEyePainter } from "./render/OrbEyePainter";
-import { OrbInertiaPhysics, type InertiaState } from "./render/OrbInertiaPhysics";
-import { OrbNavigator3D, SpatialPose } from "./render/OrbNavigator3D";
+import { OrbNavigator3D, type OrientationPose } from "./render/OrbNavigator3D";
 import { OrbPoseCatalog, type OrbEyePose } from "./render/OrbPoseCatalog";
 
 export class OrbBotRenderer implements PetRenderer {
@@ -22,8 +22,9 @@ export class OrbBotRenderer implements PetRenderer {
     private readonly eyePainter = new OrbEyePainter();
     private readonly emoteDirector = new OrbEmoteDirector();
     private readonly activityChoreographer = new OrbActivityChoreographer();
-    private readonly inertia = new OrbInertiaPhysics();
+    private readonly enclosurePainter = new HabitatEnclosurePainter();
     private readonly labyrinthPainter = new LabyrinthPainter();
+    private readonly navigator = new OrbNavigator3D();
 
     private currentPose: OrbEyePose = this.catalog.resolveEmotionPose(Emotion.CONTENT, 0);
     private kinematics: OrbKinematics = {
@@ -40,16 +41,11 @@ export class OrbBotRenderer implements PetRenderer {
         eyeOverride: null,
     };
 
-    private readonly navigator = new OrbNavigator3D();
-    private spatialPose: SpatialPose = {
-        x: 0,
-        y: 0,
-        z: 0,
-        depthScale: 1,
+    private orientation: OrientationPose = {
         yaw: 0,
         pitch: 0,
+        bankRoll: 0,
         hopOffsetY: 0,
-        bankRoll: 0
     };
 
     private activityMotion: ActivityChoreography = {
@@ -59,16 +55,6 @@ export class OrbBotRenderer implements PetRenderer {
         squash: 0,
         eyeOverride: null,
         particleToSpawn: null,
-    };
-
-    private inertiaState: InertiaState = {
-        offsetX: 0,
-        offsetY: 0,
-        depthScale: 1,
-        squashX: 1,
-        squashY: 1,
-        tiltRoll: 0,
-        isBracing: false,
     };
 
     private smoothGaze = { x: 0, y: 0 };
@@ -81,145 +67,76 @@ export class OrbBotRenderer implements PetRenderer {
     private pinchAngle = 0;
 
     private gameBlend = 0;
-    private wasInGame = false;
 
-    update(dtSec: number, snapshot: EngineSnapshot): void {
-        if (snapshot.firedTrigger === Trigger.CRASH) {
-            this.inertia.applyCrashImpulse(snapshot.triggerPayload);
-        } else if (snapshot.firedTrigger === Trigger.NUDGE && snapshot.triggerPayload?.dirX !== undefined) {
+    update(dtSec: number, snapshot: EngineSnapshot, habitat?: HabitatController): void {
+        this.enclosurePainter.update(dtSec);
+
+        if (snapshot.firedTrigger === Trigger.GLASS_KNOCK) {
+            this.enclosurePainter.spawnTapRipple(snapshot.touch.x, snapshot.touch.y, true);
+            this.gazeSnapTimer = 0.65;
+            if (snapshot.activity.type !== OrbActivity.SLEEPING && !snapshot.activeGame) {
+                this.blinkAmount = 1;
+            }
+        } else if (
+            snapshot.firedTrigger === Trigger.NUDGE &&
+            snapshot.triggerPayload?.dirX !== undefined
+        ) {
+            this.enclosurePainter.spawnTapRipple(snapshot.touch.x, snapshot.touch.y, false);
             this.gazeSnapTimer = 0.45;
-            if (snapshot.activity.type !== Activity.SLEEPING && !snapshot.activeGame) {
+            if (snapshot.activity.type !== OrbActivity.SLEEPING && !snapshot.activeGame) {
                 this.blinkAmount = 1;
             }
         }
+
         this.gazeSnapTimer = Math.max(0, this.gazeSnapTimer - dtSec);
 
-        // Spring-damped directional pinch squish
-        const pinchTarget = snapshot.pinch.active && !snapshot.activeGame ? snapshot.pinch.ratio : 1;
-        if (snapshot.pinch.active && !snapshot.activeGame) {
-            if (Math.abs(this.pinchScale - 1) < 0.03) {
-                this.pinchAngle = snapshot.pinch.angle;
-            } else {
-                const angleDiff = Math.atan2(
-                    Math.sin(snapshot.pinch.angle - this.pinchAngle),
-                    Math.cos(snapshot.pinch.angle - this.pinchAngle),
-                );
-                this.pinchAngle += angleDiff * (1 - Math.exp(-dtSec * 18));
-            }
-        }
+        this.updatePinchSpring(dtSec, snapshot);
 
-        const pinchStiffness = snapshot.pinch.active ? 220 : 260;
-        const pinchDamping = snapshot.pinch.active ? 26 : 11;
-        const pinchSubSteps = Math.max(1, Math.ceil(dtSec / 0.016));
-        const pinchH = Math.min(dtSec, 0.05) / pinchSubSteps;
-
-        for (let i = 0; i < pinchSubSteps; i++) {
-            const accel =
-                pinchStiffness * (pinchTarget - this.pinchScale) - pinchDamping * this.pinchVelocity;
-            this.pinchVelocity += accel * pinchH;
-            this.pinchScale = Math.max(0.4, Math.min(1.8, this.pinchScale + this.pinchVelocity * pinchH));
-        }
-
-        if (
-            !snapshot.pinch.active &&
-            Math.abs(this.pinchScale - 1) < 0.001 &&
-            Math.abs(this.pinchVelocity) < 0.01
-        ) {
-            this.pinchScale = 1;
-            this.pinchVelocity = 0;
-        }
-
-        // 3D spring-mass inertia physics
-        const fullRadius = Math.min(DISPLAY_WIDTH, DISPLAY_HEIGHT) * 0.4;
-        const maxTravelX = DISPLAY_WIDTH / 2 - fullRadius * 0.82;
-        const maxTravelY = DISPLAY_HEIGHT / 2 - fullRadius * 0.82;
-        this.inertiaState = this.inertia.update(dtSec, snapshot.imu, maxTravelX, maxTravelY);
-
-        // Emote kinematics & Activity choreography (both drive OrbNavigator3D)
+        const inGame = snapshot.activeGame !== null;
         this.kinematics = this.emoteDirector.update(
             dtSec,
             snapshot,
-            this.inertiaState.isBracing && !snapshot.activeGame,
+            snapshot.habitat.isBracing && !inGame,
             this.navigator,
         );
+
         this.activityMotion = this.activityChoreographer.update(
             dtSec,
             snapshot,
             this.kinematics.vitality,
             this.navigator,
+            habitat,
         );
 
-        // Mini-game spatial navigation: drive OrbNavigator3D directly from ball coordinates
-        const inGame = snapshot.activeGame !== null;
-        this.navigator.setContinuousRoll(inGame);
+        const fullRadius = Math.min(DISPLAY_WIDTH, DISPLAY_HEIGHT) * 0.36;
+        const ball = snapshot.activeGame?.entities.find((e) => e.kind === "ball");
+
+        this.navigator.setContinuousRoll(inGame, ball?.x ?? 0, ball?.y ?? 0);
         this.navigator.setEffectiveRadius(
-            fullRadius * this.spatialPose.depthScale + (20 - fullRadius) * this.gameBlend,
+            fullRadius * snapshot.habitat.depthScale + (20 - fullRadius) * this.gameBlend,
         );
 
-        if (snapshot.activeGame) {
-            const ball = snapshot.activeGame.entities.find((e) => e.kind === "ball");
-            if (ball) {
-                this.navigator.moveTo(
-                    ball.x - DISPLAY_WIDTH / 2,
-                    ball.y - DISPLAY_HEIGHT / 2,
-                    0,
-                    "DIRECT",
-                    28,
-                );
-                this.navigator.lookAt(0, 0);
-            }
-        } else if (this.wasInGame) {
-            this.navigator.returnHome(false);
+        if (inGame) {
+            this.navigator.lookAt(0, 0);
         }
-        this.wasInGame = inGame;
 
-        // Single 3D spatial & rolling update for activities, idle gaze, and mini-games
-        this.spatialPose = this.navigator.update(dtSec);
+        this.orientation = this.navigator.update(
+            dtSec,
+            snapshot.habitat.vx,
+            snapshot.habitat.vy,
+            ball ? { x: ball.x, y: ball.y } : undefined,
+        );
 
-        if (this.activityMotion.particleToSpawn && !snapshot.activeGame) {
+        if (this.activityMotion.particleToSpawn && !inGame) {
             this.emoteDirector.spawnCustomParticle(
                 this.activityMotion.particleToSpawn.symbol,
                 this.activityMotion.particleToSpawn.color,
             );
         }
 
-        const vitality = this.kinematics.vitality;
-        const isSleeping = snapshot.activity.type === Activity.SLEEPING;
+        this.updateEyesAndGaze(dtSec, snapshot);
 
-        // Layer eye pose: Short-lived emote -> Active activity pose -> Base stat emotion
-        const activeEyeOverride = this.kinematics.eyeOverride ?? this.activityMotion.eyeOverride;
-        const targetPose = activeEyeOverride
-            ? this.catalog.getEmotePose(activeEyeOverride)
-            : this.catalog.resolveEmotionPose(snapshot.emotion, dtSec);
-
-        const blendRate = activeEyeOverride ? 16 : 5.0;
-        const blendAlpha = 1 - Math.exp(-dtSec * blendRate);
-        this.currentPose = this.catalog.lerp(this.currentPose, targetPose, blendAlpha);
-
-        // Smooth user-input gaze (touch / IMU tilt)
-        const targetGazeX = isSleeping ? 0 : snapshot.gaze.x;
-        const targetGazeY = isSleeping ? 0 : snapshot.gaze.y;
-
-        const gazeRate = this.gazeSnapTimer > 0 ? 22 : 4.0 + 4.5 * vitality;
-        const gazeAlpha = 1 - Math.exp(-dtSec * gazeRate);
-        this.smoothGaze.x += (targetGazeX - this.smoothGaze.x) * gazeAlpha;
-        this.smoothGaze.y += (targetGazeY - this.smoothGaze.y) * gazeAlpha;
-
-        // Natural blinking
-        this.blinkTimer -= dtSec * (0.6 + 0.4 * vitality);
-        if (
-            this.blinkTimer <= 0 &&
-            !isSleeping &&
-            !activeEyeOverride &&
-            !snapshot.activeGame
-        ) {
-            this.blinkAmount = 1;
-            this.blinkTimer = (2.4 + Math.random() * 3.5) / vitality;
-        }
-        this.blinkAmount = Math.max(0, this.blinkAmount - dtSec * (6.5 + 3.0 * vitality));
-
-        // Mini-game radius & arena blend
-        const targetBlend = snapshot.activeGame ? 1 : 0;
+        const targetBlend = inGame ? 1 : 0;
         this.gameBlend += (targetBlend - this.gameBlend) * (1 - Math.exp(-dtSec * 8));
     }
 
@@ -232,58 +149,57 @@ export class OrbBotRenderer implements PetRenderer {
         ctx.fillStyle = "#06070a";
         ctx.fillRect(0, 0, width, height);
 
-        if (snapshot.activeGame && this.gameBlend > 0.02) {
-            this.labyrinthPainter.draw(ctx, width, height, snapshot.activeGame, this.gameBlend);
-        }
-
-        const combinedDepthScale = Math.max(
-            0.32,
-            this.inertiaState.depthScale * this.spatialPose.depthScale,
-        );
-
+        const hab = snapshot.habitat;
         const nonGameScale = 1 - this.gameBlend;
-        const cx =
-            width / 2 +
-            this.spatialPose.x +
-            (this.kinematics.offsetX + this.inertiaState.offsetX) * nonGameScale;
-        const cy =
-            height / 2 +
-            this.spatialPose.y +
-            (this.kinematics.offsetY +
-                this.inertiaState.offsetY +
-                this.activityMotion.bounceY +
-                this.spatialPose.hopOffsetY) *
-            nonGameScale;
 
-        const fullRadius = Math.min(width, height) * 0.4 * combinedDepthScale;
+        const { orbScreenX, orbScreenY } = this.projectHabitatCenter(width, height, snapshot);
+        const fullRadius = Math.min(width, height) * 0.34 * hab.depthScale;
         const baseRadius = fullRadius + (20 - fullRadius) * this.gameBlend;
-
-        const activityLookWeight =
-            snapshot.activity.type === Activity.INVESTIGATING ||
-                snapshot.activity.type === Activity.SULKING
-                ? 0.25
-                : 1;
-
-        const yaw =
-            this.spatialPose.yaw +
-            (this.smoothGaze.x * 0.65 * activityLookWeight + this.inertiaState.offsetX * 0.004) *
-            nonGameScale +
-            this.kinematics.yawSpin;
-        const pitch =
-            this.spatialPose.pitch +
-            (this.smoothGaze.y * 0.45 * activityLookWeight + this.inertiaState.offsetY * 0.004) *
-            nonGameScale +
-            this.kinematics.pitchSpin;
-
-        const totalRoll =
-            (this.kinematics.roll + this.inertiaState.tiltRoll + this.activityMotion.roll) *
-            nonGameScale;
 
         const displayPose: OrbEyePose = snapshot.lowBattery
             ? { ...this.currentPose, topLid: Math.min(0.75, this.currentPose.topLid + 0.14) }
             : this.currentPose;
-
         const rimAccent = snapshot.lowBattery ? "#ff4d5a" : displayPose.color;
+
+        if (!snapshot.activeGame || this.gameBlend < 0.98) {
+            ctx.save();
+            ctx.globalAlpha = nonGameScale;
+            this.enclosurePainter.drawBackdrop(
+                ctx,
+                width,
+                height,
+                orbScreenX,
+                hab.z,
+                hab.depthScale,
+                rimAccent,
+                this.activityChoreographer.getActivePoiId(),
+                snapshot.activity.type,
+            );
+            ctx.restore();
+        }
+
+        if (snapshot.activeGame && this.gameBlend > 0.02) {
+            this.labyrinthPainter.draw(ctx, width, height, snapshot.activeGame, this.gameBlend);
+        }
+
+        const activityLookWeight =
+            snapshot.activity.type === OrbActivity.INVESTIGATING ||
+                snapshot.activity.type === OrbActivity.SULKING
+                ? 0.25
+                : 1;
+
+        const yaw =
+            this.orientation.yaw +
+            (this.smoothGaze.x * 0.65 * activityLookWeight + hab.vx * 0.08) * nonGameScale +
+            this.kinematics.yawSpin;
+        const pitch =
+            this.orientation.pitch +
+            (this.smoothGaze.y * 0.45 * activityLookWeight + hab.vy * 0.08) * nonGameScale +
+            this.kinematics.pitchSpin;
+
+        const totalRoll =
+            (this.kinematics.roll + this.orientation.bankRoll + this.activityMotion.roll) *
+            nonGameScale;
 
         const stompWave = Math.sin(this.activityMotion.squash * Math.PI) * 0.12;
         const emoteScaleX =
@@ -294,11 +210,11 @@ export class OrbBotRenderer implements PetRenderer {
             1 +
             (this.kinematics.scaleY - 1 + this.activityMotion.breathScale * 0.8 - stompWave) *
             (1 - this.gameBlend * 0.6);
-        const wallScaleX = 1 + (this.inertiaState.squashX - 1) * nonGameScale;
-        const wallScaleY = 1 + (this.inertiaState.squashY - 1) * nonGameScale;
+        const wallScaleX = 1 + (hab.squashX - 1) * nonGameScale;
+        const wallScaleY = 1 + (hab.squashY - 1) * nonGameScale;
 
         ctx.save();
-        ctx.translate(cx, cy);
+        ctx.translate(orbScreenX, orbScreenY);
         ctx.scale(emoteScaleX * wallScaleX, emoteScaleY * wallScaleY);
 
         const effectivePinchScale = 1 + (this.pinchScale - 1) * nonGameScale;
@@ -325,13 +241,13 @@ export class OrbBotRenderer implements PetRenderer {
         ctx.save();
         ctx.rotate(totalRoll);
 
-        if (snapshot.activity.type === Activity.SLEEPING) {
+        if (snapshot.activity.type === OrbActivity.SLEEPING) {
             ctx.globalAlpha = 0.65;
         } else if (snapshot.lowBattery) {
-            const flicker = 0.62 + Math.sin(performance.now() * 0.012) * 0.14;
-            ctx.globalAlpha = flicker;
+            ctx.globalAlpha = 0.62 + Math.sin(performance.now() * 0.012) * 0.14;
         } else {
-            ctx.globalAlpha = Math.min(1, 0.68 + 0.32 * this.kinematics.vitality);
+            const depthDim = 1 - hab.depthFog * 0.22 * nonGameScale;
+            ctx.globalAlpha = Math.min(1, (0.68 + 0.32 * this.kinematics.vitality) * depthDim);
         }
 
         this.eyePainter.draw(
@@ -354,8 +270,123 @@ export class OrbBotRenderer implements PetRenderer {
         ctx.restore();
 
         if (!snapshot.activeGame) {
+            this.enclosurePainter.drawForegroundGlass(
+                ctx,
+                width,
+                height,
+                orbScreenX,
+                orbScreenY,
+                hab.z,
+                rimAccent,
+            );
             this.drawHud(ctx, width, height, snapshot);
         }
+    }
+
+    private projectHabitatCenter(
+        width: number,
+        height: number,
+        snapshot: EngineSnapshot,
+    ): { orbScreenX: number; orbScreenY: number } {
+        const hab = snapshot.habitat;
+
+        // Wider perspective spread so the enclosure feels spacious from back wall to front glass
+        const perspectiveSpread = 0.62 + hab.z * 0.38;
+        const halfW = width * 0.5;
+        const halfH = height * 0.5;
+
+        // Allow up to 88% of half-screen travel so the orb can reach corners, floor, and edges
+        const habScreenX = halfW + hab.x * halfW * 0.88 * perspectiveSpread;
+        const habScreenY = halfH + hab.y * halfH * 0.88 * perspectiveSpread;
+
+        const ball = snapshot.activeGame?.entities.find((e) => e.kind === "ball");
+        const gameX = ball ? ball.x : halfW;
+        const gameY = ball ? ball.y : halfH;
+
+        const nonGameScale = 1 - this.gameBlend;
+        const emoteX = this.kinematics.offsetX * nonGameScale;
+        const emoteY =
+            (this.kinematics.offsetY +
+                this.activityMotion.bounceY +
+                this.orientation.hopOffsetY) *
+            nonGameScale;
+
+        return {
+            orbScreenX: habScreenX + (gameX - habScreenX) * this.gameBlend + emoteX,
+            orbScreenY: habScreenY + (gameY - habScreenY) * this.gameBlend + emoteY,
+        };
+    }
+
+    private updatePinchSpring(dtSec: number, snapshot: EngineSnapshot): void {
+        const pinchTarget = snapshot.pinch.active && !snapshot.activeGame ? snapshot.pinch.ratio : 1;
+
+        if (snapshot.pinch.active && !snapshot.activeGame) {
+
+            if (Math.abs(this.pinchScale - 1) < 0.03) {
+                this.pinchAngle = snapshot.pinch.angle;
+            } else {
+                const angleDiff = Math.atan2(
+                    Math.sin(snapshot.pinch.angle - this.pinchAngle),
+                    Math.cos(snapshot.pinch.angle - this.pinchAngle),
+                );
+                this.pinchAngle += angleDiff * (1 - Math.exp(-dtSec * 18));
+            }
+        }
+
+        const pinchStiffness = snapshot.pinch.active ? 220 : 260;
+        const pinchDamping = snapshot.pinch.active ? 26 : 11;
+        const subSteps = Math.max(1, Math.ceil(dtSec / 0.016));
+        const h = Math.min(dtSec, 0.05) / subSteps;
+
+        for (let i = 0; i < subSteps; i++) {
+            const accel =
+                pinchStiffness * (pinchTarget - this.pinchScale) - pinchDamping * this.pinchVelocity;
+            this.pinchVelocity += accel * h;
+            this.pinchScale = Math.max(0.4, Math.min(1.8, this.pinchScale + this.pinchVelocity * h));
+        }
+
+        if (
+            !snapshot.pinch.active &&
+            Math.abs(this.pinchScale - 1) < 0.001 &&
+            Math.abs(this.pinchVelocity) < 0.01
+        ) {
+            this.pinchScale = 1;
+            this.pinchVelocity = 0;
+        }
+    }
+
+    private updateEyesAndGaze(dtSec: number, snapshot: EngineSnapshot): void {
+        const vitality = this.kinematics.vitality;
+        const isSleeping = snapshot.activity.type === OrbActivity.SLEEPING;
+        const activeEyeOverride = this.kinematics.eyeOverride ?? this.activityMotion.eyeOverride;
+        const targetPose = activeEyeOverride
+            ? this.catalog.getEmotePose(activeEyeOverride)
+            : this.catalog.resolveEmotionPose(snapshot.emotion, dtSec);
+        const blendRate = activeEyeOverride ? 16 : 5.0;
+        const blendAlpha = 1 - Math.exp(-dtSec * blendRate);
+
+        this.currentPose = this.catalog.lerp(this.currentPose, targetPose, blendAlpha);
+
+        const targetGazeX = isSleeping ? 0 : snapshot.gaze.x;
+        const targetGazeY = isSleeping ? 0 : snapshot.gaze.y;
+        const gazeRate = this.gazeSnapTimer > 0 ? 22 : 4.0 + 4.5 * vitality;
+        const gazeAlpha = 1 - Math.exp(-dtSec * gazeRate);
+
+        this.smoothGaze.x += (targetGazeX - this.smoothGaze.x) * gazeAlpha;
+        this.smoothGaze.y += (targetGazeY - this.smoothGaze.y) * gazeAlpha;
+        this.blinkTimer -= dtSec * (0.6 + 0.4 * vitality);
+
+        if (
+            this.blinkTimer <= 0 &&
+            !isSleeping &&
+            !activeEyeOverride &&
+            !snapshot.activeGame
+        ) {
+            this.blinkAmount = 1;
+            this.blinkTimer = (2.4 + Math.random() * 3.5) / vitality;
+        }
+
+        this.blinkAmount = Math.max(0, this.blinkAmount - dtSec * (6.5 + 3.0 * vitality));
     }
 
     private drawHud(

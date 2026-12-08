@@ -1,16 +1,10 @@
-export type MoveStyle = "GLIDE" | "BOUNCE" | "STOMP" | "SLINK" | "DIRECT";
-
 export interface ProjectedPoint {
     readonly x: number;
     readonly y: number;
     readonly z: number;
 }
 
-export interface SpatialPose {
-    readonly x: number;
-    readonly y: number;
-    readonly z: number;
-    readonly depthScale: number;
+export interface OrientationPose {
     readonly yaw: number;
     readonly pitch: number;
     readonly bankRoll: number;
@@ -18,14 +12,6 @@ export interface SpatialPose {
 }
 
 export class OrbNavigator3D {
-    private posX = 0;
-    private posY = 0;
-    private posZ = 0;
-
-    private targetX = 0;
-    private targetY = 0;
-    private targetZ = 0;
-
     private facingYaw = 0;
     private facingPitch = 0;
     private targetYaw = 0;
@@ -41,41 +27,32 @@ export class OrbNavigator3D {
 
     private currentRadius = 20;
     private continuousRoll = false;
-    private style: MoveStyle = "GLIDE";
-    private moveRate = 3.5;
+    private hopStyle: "NONE" | "BOUNCE" | "STOMP" = "NONE";
     private hopPhase = 0;
+
+    private lastGameX = 0;
+    private lastGameY = 0;
 
     setEffectiveRadius(radius: number): void {
         this.currentRadius = Math.max(12, radius);
     }
 
-    setContinuousRoll(enabled: boolean): void {
+    setContinuousRoll(enabled: boolean, startX = 0, startY = 0): void {
         if (this.continuousRoll && !enabled) {
             this.rot = [
                 1, 0, 0,
                 0, 1, 0,
                 0, 0, 1,
             ];
+        } else if (!this.continuousRoll && enabled) {
+            this.lastGameX = startX;
+            this.lastGameY = startY;
         }
         this.continuousRoll = enabled;
     }
 
-    moveTo(x: number, y: number, z: number, style: MoveStyle = "GLIDE", moveRate = 3.2): void {
-        this.targetX = x;
-        this.targetY = y;
-        this.targetZ = Math.max(-0.85, Math.min(0.5, z));
-        this.style = style;
-        this.moveRate = moveRate;
-    }
-
-    returnHome(fast = false): void {
-        this.targetX = 0;
-        this.targetY = 0;
-        this.targetZ = 0;
-        this.targetYaw = 0;
-        this.targetPitch = 0;
-        this.style = fast ? "BOUNCE" : "GLIDE";
-        this.moveRate = fast ? 5.5 : 3.2;
+    setHopStyle(style: "NONE" | "BOUNCE" | "STOMP"): void {
+        this.hopStyle = style;
     }
 
     lookAt(yaw: number, pitch: number): void {
@@ -95,50 +72,42 @@ export class OrbNavigator3D {
         };
     }
 
-    update(dtSec: number): SpatialPose {
-        const prevX = this.posX;
-        const prevY = this.posY;
-
-        const effectiveRate =
-            this.style === "STOMP" ? 7.5 : this.style === "SLINK" ? 2.0 : this.moveRate;
-        const alpha = 1 - Math.exp(-dtSec * effectiveRate);
-
-        this.posX += (this.targetX - this.posX) * alpha;
-        this.posY += (this.targetY - this.posY) * alpha;
-        this.posZ += (this.targetZ - this.posZ) * alpha;
-
-        const gazeAlpha = 1 - Math.exp(-dtSec * 6.0);
+    update(
+        dtSec: number,
+        habitatVx: number,
+        habitatVy: number,
+        gameBallPos?: { x: number; y: number },
+    ): OrientationPose {
+        const gazeAlpha = 1 - Math.exp(-dtSec * 6.5);
         this.facingYaw += (this.targetYaw - this.facingYaw) * gazeAlpha;
         this.facingPitch += (this.targetPitch - this.facingPitch) * gazeAlpha;
 
-        const dx = this.posX - prevX;
-        const dy = this.posY - prevY;
-        const vx = dtSec > 0 ? dx / dtSec : 0;
-        const distToTarget = Math.hypot(
-            this.targetX - this.posX,
-            this.targetY - this.posY,
-            (this.targetZ - this.posZ) * 140,
-        );
+        const speed2D = Math.hypot(habitatVx, habitatVy);
 
-        // Subtle velocity-coupled bank/lean when hovering across the screen
+        // Velocity-coupled bank/lean when gliding across the habitat
         const targetBank = this.continuousRoll
             ? 0
-            : Math.max(-0.22, Math.min(0.22, vx * (this.style === "SLINK" ? -0.0004 : 0.0005)));
+            : Math.max(-0.22, Math.min(0.22, habitatVx * 0.14));
         this.bankRoll += (targetBank - this.bankRoll) * (1 - Math.exp(-dtSec * 8));
 
-        // Hop overlay for BOUNCE and STOMP styles
+        // Hop overlay when moving with BOUNCE or STOMP style
         let hopOffsetY = 0;
-        if (!this.continuousRoll && distToTarget > 6 && (this.style === "BOUNCE" || this.style === "STOMP")) {
-            const freq = this.style === "STOMP" ? 16 : 11;
-            const amp = this.style === "STOMP" ? 15 : 10;
+        if (!this.continuousRoll && speed2D > 0.12 && this.hopStyle !== "NONE") {
+            const freq = this.hopStyle === "STOMP" ? 16 : 11;
+            const amp = this.hopStyle === "STOMP" ? 15 : 10;
             this.hopPhase += dtSec * freq;
-            hopOffsetY = -Math.abs(Math.sin(this.hopPhase)) * amp * Math.min(1, distToTarget / 35);
+            hopOffsetY = -Math.abs(Math.sin(this.hopPhase)) * amp * Math.min(1, speed2D / 0.8);
         } else {
             this.hopPhase = 0;
         }
 
         // 3D sphere rolling strictly during mini-game marble mode
-        if (this.continuousRoll) {
+        if (this.continuousRoll && gameBallPos) {
+            const dx = gameBallPos.x - this.lastGameX;
+            const dy = gameBallPos.y - this.lastGameY;
+            this.lastGameX = gameBallPos.x;
+            this.lastGameY = gameBallPos.y;
+
             const rollFactor = 1.6 / this.currentRadius;
             const rx = dx * rollFactor;
             const ry = dy * rollFactor;
@@ -149,10 +118,6 @@ export class OrbNavigator3D {
         }
 
         return {
-            x: this.posX,
-            y: this.posY,
-            z: this.posZ,
-            depthScale: Math.max(0.32, 1 + this.posZ * 0.72),
             yaw: this.facingYaw,
             pitch: this.facingPitch,
             bankRoll: this.bankRoll,

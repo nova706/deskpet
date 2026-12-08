@@ -29,6 +29,10 @@ export class TouchGestureRecognizer {
     private pinchRatio = 1;
     private pinchAngle = 0;
 
+    // Multi-tap "knocking on glass" buffer
+    private recentTapTimestamps: number[] = [];
+    private elapsedClockMs = 0;
+
     getPinchState(): PinchState {
         return {
             active: this.pinchActive,
@@ -38,6 +42,7 @@ export class TouchGestureRecognizer {
     }
 
     update(dtMs: number, touch: TouchSample): RecognizedGesture | null {
+        this.elapsedClockMs += dtMs;
         let result: RecognizedGesture | null = null;
 
         if (touch.down && touch.fingerCount >= 2) {
@@ -57,12 +62,10 @@ export class TouchGestureRecognizer {
             this.lastY = touch.y;
         } else if (touch.down && touch.fingerCount === 1) {
             if (this.pinchActive) {
-                // One of two fingers lifted: finish pinch deformation while keeping tap/swipe suppressed
                 result = this.finishPinch();
                 this.lastX = touch.x;
                 this.lastY = touch.y;
             } else if (!this.wasDown) {
-                // Finger just touched down
                 this.startX = touch.x;
                 this.startY = touch.y;
                 this.lastX = touch.x;
@@ -73,7 +76,6 @@ export class TouchGestureRecognizer {
                 this.isPetting = false;
                 this.isPinching = false;
             } else if (!this.isPinching) {
-                // Finger is being held or dragged
                 this.holdMs += dtMs;
                 const moveDist = Math.hypot(touch.x - this.lastX, touch.y - this.lastY);
                 this.rubDistance += moveDist;
@@ -81,7 +83,6 @@ export class TouchGestureRecognizer {
                 this.lastY = touch.y;
 
                 const netDist = Math.hypot(touch.x - this.startX, touch.y - this.startY);
-                // Detect back-and-forth rubbing early without swallowing straight flick swipes
                 const isRubbing = this.rubDistance >= 30 && this.rubDistance - netDist >= 16;
 
                 if (this.holdMs >= 240 || isRubbing) {
@@ -107,8 +108,8 @@ export class TouchGestureRecognizer {
                 const dist = Math.hypot(dx, dy);
                 const velocityPxPerSec = this.holdMs > 0 ? (dist / this.holdMs) * 1000 : 0;
 
-                // Quick Swipe (Spin): fast flick over at least 45px within 340ms
                 if (this.holdMs <= 340 && dist >= 45 && velocityPxPerSec >= 240) {
+                    this.recentTapTimestamps = [];
                     result = {
                         trigger: Trigger.PLAY,
                         payload: {
@@ -118,14 +119,37 @@ export class TouchGestureRecognizer {
                         },
                     };
                 } else if (this.holdMs < 240 && dist < 20) {
-                    // Quick Tap (Get Attention): snap gaze toward tap location
-                    result = {
-                        trigger: Trigger.NUDGE,
-                        payload: {
-                            dirX: (this.lastX / DISPLAY_WIDTH - 0.5) * 2,
-                            dirY: (this.lastY / DISPLAY_HEIGHT - 0.5) * 2,
-                        },
-                    };
+                    const normX = (this.lastX / DISPLAY_WIDTH - 0.5) * 2;
+                    const normY = (this.lastY / DISPLAY_HEIGHT - 0.5) * 2;
+
+                    // Keep taps within the last 750ms
+                    this.recentTapTimestamps = this.recentTapTimestamps.filter(
+                        (t) => this.elapsedClockMs - t <= 750,
+                    );
+                    this.recentTapTimestamps.push(this.elapsedClockMs);
+
+                    if (this.recentTapTimestamps.length >= 3) {
+                        this.recentTapTimestamps = [];
+                        result = {
+                            trigger: Trigger.GLASS_KNOCK,
+                            payload: {
+                                x: normX,
+                                y: normY,
+                                dirX: normX,
+                                dirY: normY,
+                            },
+                        };
+                    } else {
+                        result = {
+                            trigger: Trigger.NUDGE,
+                            payload: {
+                                x: normX,
+                                y: normY,
+                                dirX: normX,
+                                dirY: normY,
+                            },
+                        };
+                    }
                 }
             }
 

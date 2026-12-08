@@ -1,4 +1,5 @@
-import { Activity } from "./contracts/Activity";
+import { CoreActivity, type ActivityId } from "./contracts/Activity";
+import type { ActivityBehavior, ActivityContext } from "./contracts/ActivityBehavior";
 import { Emotion } from "./contracts/Emotion";
 import type { EngineSnapshot } from "./contracts/EngineSnapshot";
 import { DISPLAY_HEIGHT, DISPLAY_WIDTH, type HardwareHAL } from "./contracts/HardwareHAL";
@@ -6,6 +7,7 @@ import type { MiniGame } from "./contracts/MiniGame";
 import type { PersonalityTuning, StatKey } from "./contracts/PersonalityTuning";
 import { Trigger, type TriggerPayload } from "./contracts/Trigger";
 import { ActivityDirector } from "./models/ActivityDirector";
+import { HabitatPhysics } from "./models/HabitatPhysics";
 import { STAT_KEYS, StatVector } from "./models/StatVector";
 import { TouchGestureRecognizer } from "./models/TouchGestureRecognizer";
 import { TriggerCatalog } from "./models/TriggerCatalog";
@@ -15,7 +17,8 @@ export class PetEngine {
     private readonly smoothStats = new StatVector();
     private readonly catalog = new TriggerCatalog();
     private readonly gestureRecognizer = new TouchGestureRecognizer();
-    private readonly activityDirector = new ActivityDirector();
+    private readonly activityDirector: ActivityDirector;
+    private readonly habitat = new HabitatPhysics();
 
     private currentEmotion: Emotion = Emotion.CONTENT;
     private previousEmotion: Emotion = Emotion.CONTENT;
@@ -39,18 +42,27 @@ export class PetEngine {
     private lastBattery = 1;
     private lastCharging = false;
 
-    private inviteCooldownMs = 8000;
-    private inviteRemainingMs = 0;
-
     paused = false;
 
     constructor(
         private tuning: PersonalityTuning,
         private games: MiniGame[] = [],
-    ) { }
+        activities: ActivityBehavior[] = [],
+    ) {
+        this.activityDirector = new ActivityDirector(activities);
+    }
 
     setTuning(tuning: PersonalityTuning): void {
         this.tuning = tuning;
+    }
+
+    getIndependence(): number {
+        return this.tuning.independence ?? 0.5;
+    }
+
+    setIndependence(value: number): void {
+        const clamped = Math.max(0, Math.min(1, value));
+        this.tuning = { ...this.tuning, independence: clamped };
     }
 
     setStat(key: StatKey, value: number): void {
@@ -63,8 +75,18 @@ export class PetEngine {
         if (emotion) this.currentEmotion = emotion;
     }
 
-    forceActivity(activity: Activity | null): void {
-        this.activityDirector.forceActivity(activity);
+    forceActivity(activityId: ActivityId | null): void {
+        this.activityDirector.forceActivity(activityId);
+    }
+
+    getHabitatController(): {
+        setTarget: (target: { x?: number; y?: number; z?: number }, speedMultiplier?: number) => void;
+        setFreeFloating: (free: boolean) => void;
+    } {
+        return {
+            setTarget: (target, speed = 1.0) => this.habitat.setTarget(target, speed),
+            setFreeFloating: (free) => this.habitat.setFreeFloating(free),
+        };
     }
 
     trigger(t: Trigger, cooldownMs = 600, payload: TriggerPayload | null = null): boolean {
@@ -80,15 +102,23 @@ export class PetEngine {
             }
         }
 
-        const canSleep = this.lastBattery >= 0.15 || this.lastCharging;
-        const { wokeFromSleep } = this.activityDirector.onStimulus(t, canSleep);
+        if (t === Trigger.CRASH && payload) {
+            const power = 1.8 + (payload.intensity ?? 0.7) * 1.6;
+            this.habitat.applyImpulse({
+                x: (payload.dirX ?? 0) * power,
+                y: (payload.dirY ?? 0) * power,
+                z: (payload.dirZ ?? 0) * power,
+            });
+        }
+
+        const ctx = this.buildActivityContext();
+        const { wokeFromSleep } = this.activityDirector.onStimulus(t, ctx, payload);
 
         const abrupt = this.tuning.abruptReactions[t];
         if (abrupt) {
             this.override = { emotion: abrupt.emotion, remainingMs: abrupt.durationMs };
-        } else if (t === Trigger.NAP && canSleep) {
+        } else if (t === Trigger.NAP && (this.lastBattery >= 0.15 || this.lastCharging)) {
             this.override = null;
-            this.inviteRemainingMs = 0;
         } else if (wokeFromSleep) {
             this.override = { emotion: Emotion.IDLE, remainingMs: 900 };
         }
@@ -117,10 +147,11 @@ export class PetEngine {
             Emotion.DESPAIR,
         ]);
 
+        const currentActivity = this.activityDirector.getCurrent();
         if (
-            this.activityDirector.getCurrent() === Activity.SLEEPING ||
-            this.activityDirector.getCurrent() === Activity.TANTRUM ||
-            this.activityDirector.getCurrent() === Activity.SULKING ||
+            currentActivity === CoreActivity.SLEEPING ||
+            currentActivity === "TANTRUM" ||
+            currentActivity === "SULKING" ||
             unwillingEmotions.has(this.currentEmotion) ||
             this.smoothStats.energy < 24
         ) {
@@ -128,12 +159,10 @@ export class PetEngine {
             return false;
         }
 
-        if (this.inviteRemainingMs > 0) {
+        if (currentActivity === CoreActivity.ASK_TO_PLAY) {
             this.rawStats.add("social", 6);
-            this.inviteRemainingMs = 0;
         }
 
-        this.inviteCooldownMs = 15_000;
         target.start();
         return true;
     }
@@ -154,7 +183,6 @@ export class PetEngine {
         const battery = hal.getBattery();
         const charging = hal.isCharging();
 
-        // Track sustained rhythmic/ambient sound band for JAMMING activity
         if (noise >= 0.2 && noise <= 0.68) {
             this.sustainedMusicMs += dtMs;
         } else {
@@ -184,6 +212,8 @@ export class PetEngine {
         const activeGame = this.games.find((g) => g.active) ?? null;
         const gesture = this.gestureRecognizer.update(dtMs, touch);
 
+        this.habitat.processAccelerometer(imu.accelX, imu.accelY, imu.accelZ);
+
         const dAx = imu.accelX - this.prevAccel.x;
         const dAy = imu.accelY - this.prevAccel.y;
         const dAz = imu.accelZ - this.prevAccel.z;
@@ -200,12 +230,15 @@ export class PetEngine {
             this.sustainedGMs = 0;
         }
 
+        const wantsToPlay =
+            this.activityDirector.getCurrent() === CoreActivity.ASK_TO_PLAY && activeGame === null;
+
         if (activeGame) {
             const gameTrigger = activeGame.tick(dtSec, hal);
             if (gameTrigger && this.trigger(gameTrigger, 250)) {
                 firedTrigger = gameTrigger;
             }
-        } else if (touchJustPressed && this.inviteRemainingMs > 0) {
+        } else if (touchJustPressed && wantsToPlay) {
             this.requestGame();
         } else {
             if (jerkMag >= 1.45) {
@@ -228,9 +261,11 @@ export class PetEngine {
                 const cooldown =
                     gesture.trigger === Trigger.PET
                         ? 350
-                        : gesture.trigger === Trigger.NUDGE
-                            ? 220
-                            : 500;
+                        : gesture.trigger === Trigger.GLASS_KNOCK
+                            ? 400
+                            : gesture.trigger === Trigger.NUDGE
+                                ? 180
+                                : 500;
                 if (this.trigger(gesture.trigger, cooldown, gesture.payload)) {
                     firedTrigger = gesture.trigger;
                     triggerPayload = gesture.payload;
@@ -245,16 +280,16 @@ export class PetEngine {
                 x: (touch.x / DISPLAY_WIDTH - 0.5) * 2,
                 y: (touch.y / DISPLAY_HEIGHT - 0.5) * 2,
             }
-            : { x: imu.tiltX, y: imu.tiltY };
+            : { x: imu.tiltX * 0.35, y: imu.tiltY * 0.35 };
 
         this.updateTimers(dtMs);
 
         if (!this.paused) {
             this.updateStats(dtSec, dtMs, battery, charging, activeGame !== null);
-            this.updatePlayInvitation(dtMs, activeGame !== null);
         }
 
         this.resolveEmotion();
+        const habitatSnapshot = this.habitat.update(dtSec);
 
         return {
             emotion: this.currentEmotion,
@@ -264,7 +299,10 @@ export class PetEngine {
             triggerPayload,
             activity: this.activityDirector.getState(),
             previousActivity: this.activityDirector.getPrevious(),
-            wantsToPlay: this.inviteRemainingMs > 0 && activeGame === null,
+            availableActivities: this.activityDirector.getRegisteredList(),
+            wantsToPlay:
+                this.activityDirector.getCurrent() === CoreActivity.ASK_TO_PLAY && activeGame === null,
+            habitat: habitatSnapshot,
             stats: this.smoothStats.toRecord(),
             rawStats: this.rawStats.toRecord(),
             gaze,
@@ -284,27 +322,15 @@ export class PetEngine {
         };
     }
 
-    private updatePlayInvitation(dtMs: number, inGame: boolean): void {
-        if (inGame || this.activityDirector.getCurrent() !== Activity.NONE) {
-            this.inviteRemainingMs = 0;
-            return;
-        }
-
-        if (this.inviteRemainingMs > 0) {
-            this.inviteRemainingMs = Math.max(0, this.inviteRemainingMs - dtMs);
-            return;
-        }
-
-        this.inviteCooldownMs -= dtMs;
-        const eligibleMood =
-            this.currentEmotion === Emotion.BORED ||
-            this.currentEmotion === Emotion.IDLE ||
-            this.currentEmotion === Emotion.CONTENT;
-
-        if (this.inviteCooldownMs <= 0 && eligibleMood && this.smoothStats.energy > 42) {
-            this.inviteRemainingMs = 9500;
-            this.inviteCooldownMs = 22_000 + Math.random() * 10_000;
-        }
+    private buildActivityContext(): ActivityContext {
+        return {
+            emotion: this.currentEmotion,
+            stats: this.smoothStats,
+            independence: this.getIndependence(),
+            battery: this.lastBattery,
+            charging: this.lastCharging,
+            sustainedMusicMs: this.sustainedMusicMs,
+        };
     }
 
     private updateTimers(dtMs: number): void {
@@ -326,14 +352,11 @@ export class PetEngine {
         charging: boolean,
         inGame: boolean,
     ): void {
+        const ctx = this.buildActivityContext();
         const { criticalBatteryWake, restlessWake } = this.activityDirector.update(
             dtMs,
-            this.smoothStats,
             this.rawStats,
-            this.currentEmotion,
-            battery,
-            charging,
-            this.sustainedMusicMs,
+            ctx,
             inGame,
         );
 
@@ -343,8 +366,7 @@ export class PetEngine {
             this.override = { emotion: Emotion.TIRED, remainingMs: 1800 };
         }
 
-        // Apply normal passive decay whenever not sleeping
-        if (this.activityDirector.getCurrent() !== Activity.SLEEPING) {
+        if (this.activityDirector.getCurrent() !== CoreActivity.SLEEPING) {
             for (const key of STAT_KEYS) {
                 const mult = this.tuning.driftMultiplier[key] ?? 1;
                 this.rawStats.add(key, this.catalog.baseDrift[key] * mult * dtSec);
@@ -363,6 +385,7 @@ export class PetEngine {
                 "energy",
                 (energyTarget - this.rawStats.energy) * Math.min(1, energyRate * dtSec),
             );
+
             this.ignoreTimerMs += dtMs;
 
             if (this.ignoreTimerMs >= 15_000) {

@@ -1,4 +1,4 @@
-import { Activity } from "../../../core/contracts/Activity";
+import { CoreActivity } from "../../../core/contracts/Activity";
 import { Emotion } from "../../../core/contracts/Emotion";
 import type { EngineSnapshot } from "../../../core/contracts/EngineSnapshot";
 import { Trigger, type TriggerPayload } from "../../../core/contracts/Trigger";
@@ -77,9 +77,9 @@ export class OrbEmoteDirector {
         navigator: OrbNavigator3D,
     ): OrbKinematics {
         const vitality = 0.35 + (snapshot.stats.energy / 100) * 0.8;
-        const isSleeping = snapshot.activity.type === Activity.SLEEPING;
+        const isSleeping = snapshot.activity.type === CoreActivity.SLEEPING;
         const justWokeUp =
-            snapshot.previousActivity === Activity.SLEEPING && !isSleeping;
+            snapshot.previousActivity === CoreActivity.SLEEPING && !isSleeping;
 
         this.motionPhase += dtSec * vitality;
 
@@ -124,7 +124,7 @@ export class OrbEmoteDirector {
             }
         }
 
-        if (snapshot.activity.type === Activity.NONE && !snapshot.activeGame) {
+        if (snapshot.activity.type === CoreActivity.NONE && !snapshot.activeGame) {
             const tapFade = this.tapGazeTimer > 0 ? Math.min(1, this.tapGazeTimer / 0.15) : 0;
             const lookX = this.tapGazeTimer > 0 ? this.tapGaze.x * tapFade : this.autonomousGaze.x;
             const lookY = this.tapGazeTimer > 0 ? this.tapGaze.y * tapFade : this.autonomousGaze.y;

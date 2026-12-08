@@ -15,4 +15,6 @@ export interface PersonalityTuning {
     readonly tauSeconds: number;
     readonly abruptReactions: Partial<Record<Trigger, AbruptReaction>>;
     readonly lowBatteryDrainMultiplier?: number;
+    /** 0.0 (clingy/social, near glass) to 1.0 (aloof/independent, longer idle gaps) */
+    readonly independence?: number;
 }

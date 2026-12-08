@@ -36,7 +36,11 @@ window.addEventListener("resize", syncCanvasResolution);
 window.visualViewport?.addEventListener("resize", syncCanvasResolution);
 
 const cartridge = new OrbBotCartridge();
-const engine = new PetEngine(cartridge.tuning, cartridge.createGames());
+const engine = new PetEngine(
+    cartridge.tuning,
+    cartridge.createGames(),
+    cartridge.createActivities?.() ?? [],
+);
 const renderer = cartridge.createRenderer();
 
 const isDevMode = new URLSearchParams(window.location.search).get("dev") === "1";
@@ -100,7 +104,7 @@ function frame(wall: number): void {
     const { scaleX, scaleY } = syncCanvasResolution();
     ctx!.save();
     ctx!.setTransform(scaleX, 0, 0, scaleY, 0, 0);
-    renderer.update(scaledDtMs / 1000, snapshot);
+    renderer.update(scaledDtMs / 1000, snapshot, engine.getHabitatController());
     renderer.render(ctx!, DISPLAY_WIDTH, DISPLAY_HEIGHT, snapshot);
     ctx!.restore();
 

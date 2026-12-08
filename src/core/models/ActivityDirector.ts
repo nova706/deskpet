@@ -1,128 +1,114 @@
-import { Activity, type ActivityState } from "../contracts/Activity";
-import { Emotion } from "../contracts/Emotion";
-import { Trigger } from "../contracts/Trigger";
+import { CoreActivity, type ActivityId, type ActivityState } from "../contracts/Activity";
+import type { ActivityActivation, ActivityBehavior, ActivityContext } from "../contracts/ActivityBehavior";
+import { Trigger, type TriggerPayload } from "../contracts/Trigger";
 import type { StatVector } from "./StatVector";
 
 export class ActivityDirector {
-    private current: Activity = Activity.NONE;
-    private previous: Activity = Activity.NONE;
-    private forced: Activity | null = null;
+    private readonly behaviors = new Map<ActivityId, ActivityBehavior>();
+    private current: ActivityId = CoreActivity.NONE;
+    private previous: ActivityId = CoreActivity.NONE;
+    private forced: ActivityId | null = null;
 
     private elapsedMs = 0;
     private remainingMs = 0;
-    private cooldownMs = 7000;
+    private nextActivityTimerMs = 9000 + Math.random() * 10_000;
     private restlessTimerMs = 6000;
     private wasInterrupted = false;
+    private activation: ActivityActivation | null = null;
 
-    getCurrent(): Activity {
+    constructor(behaviors: ActivityBehavior[] = []) {
+        this.registerAll(behaviors);
+    }
+
+    registerAll(behaviors: ActivityBehavior[]): void {
+        this.behaviors.clear();
+        for (const b of behaviors) {
+            this.behaviors.set(b.id, b);
+        }
+    }
+
+    getRegisteredList(): Array<{ id: ActivityId; label: string }> {
+        return Array.from(this.behaviors.values()).map((b) => ({ id: b.id, label: b.label }));
+    }
+
+    getCurrent(): ActivityId {
         return this.current;
     }
 
-    getPrevious(): Activity {
+    getPrevious(): ActivityId {
         return this.previous;
     }
 
     getState(): ActivityState {
+        const label =
+            this.current === CoreActivity.NONE
+                ? "NONE"
+                : this.behaviors.get(this.current)?.label ?? this.current;
+
         return {
             type: this.current,
+            label,
             elapsedMs: this.elapsedMs,
             interrupted: this.wasInterrupted,
+            focusX: this.activation?.focusX,
+            focusY: this.activation?.focusY,
+            targetPoiId: this.activation?.targetPoiId,
+            singleSpot: this.activation?.singleSpot,
         };
     }
 
-    forceActivity(activity: Activity | null): void {
-        if (!activity || activity === Activity.NONE) {
+    forceActivity(activityId: ActivityId | null): void {
+        if (!activityId || activityId === CoreActivity.NONE) {
             this.forced = null;
-            this.stopActivity(true);
+            this.stopActivity(true, 0.5);
             return;
         }
 
-        this.forced = activity;
-        this.startActivity(activity, 15_000);
+        this.forced = activityId;
+        this.startActivity(activityId, { durationMs: 15_000, focusX: 0, focusY: 0 });
     }
 
     onStimulus(
         trigger: Trigger,
-        batteryOk: boolean,
-    ): { wokeFromSleep: boolean; abruptWake: boolean } {
+        ctx: ActivityContext,
+        payload: TriggerPayload | null = null,
+    ): { wokeFromSleep: boolean } {
         let wokeFromSleep = false;
-        let abruptWake = false;
 
-        if (trigger === Trigger.NAP) {
-            if (batteryOk) {
-                this.startActivity(Activity.SLEEPING, 60_000);
+        if (trigger === Trigger.IGNORE_TICK || this.forced) {
+            return { wokeFromSleep };
+        }
+
+        // 1. Check if any registered behavior wants to react directly to this stimulus
+        for (const behavior of this.behaviors.values()) {
+            const nextActivation = behavior.onStimulus?.(trigger, payload, this.current, ctx);
+            if (nextActivation) {
+                if (this.current === CoreActivity.SLEEPING && behavior.id !== CoreActivity.SLEEPING) {
+                    wokeFromSleep = true;
+                }
+                this.startActivity(behavior.id, nextActivation);
+                return { wokeFromSleep };
             }
-            return { wokeFromSleep, abruptWake };
         }
 
-        if (trigger === Trigger.IGNORE_TICK || this.current === Activity.NONE) {
-            return { wokeFromSleep, abruptWake };
+        // 2. Otherwise check if the currently running behavior should be interrupted
+        if (this.current !== CoreActivity.NONE) {
+            const activeBehavior = this.behaviors.get(this.current);
+            if (!activeBehavior || activeBehavior.shouldInterrupt(trigger, ctx.independence)) {
+                if (this.current === CoreActivity.SLEEPING) {
+                    wokeFromSleep = true;
+                }
+                this.stopActivity(true, ctx.independence);
+            }
         }
 
-        // If manually forced in DevLab, don't auto-interrupt on gentle stimuli
-        if (this.forced) return { wokeFromSleep, abruptWake };
-
-        const isHighImpact =
-            trigger === Trigger.SHAKE ||
-            trigger === Trigger.CRASH ||
-            trigger === Trigger.LOUD_NOISE;
-
-        switch (this.current) {
-            case Activity.SLEEPING:
-                wokeFromSleep = true;
-                abruptWake = isHighImpact;
-                this.stopActivity(true);
-                break;
-
-            case Activity.INVESTIGATING:
-            case Activity.JAMMING:
-                if (
-                    trigger === Trigger.PET ||
-                    trigger === Trigger.NUDGE ||
-                    trigger === Trigger.FEED ||
-                    trigger === Trigger.GIFT ||
-                    isHighImpact
-                ) {
-                    this.stopActivity(true);
-                }
-                break;
-
-            case Activity.SULKING:
-                // Ignores quick taps (NUDGE); requires comforting or high-impact stimuli
-                if (
-                    trigger === Trigger.PET ||
-                    trigger === Trigger.PRAISE ||
-                    trigger === Trigger.GIFT ||
-                    trigger === Trigger.FEED ||
-                    isHighImpact
-                ) {
-                    this.stopActivity(true);
-                }
-                break;
-
-            case Activity.TANTRUM:
-                // Calmed by petting, scolding, or shaking
-                if (
-                    trigger === Trigger.PET ||
-                    trigger === Trigger.SCOLD ||
-                    isHighImpact
-                ) {
-                    this.stopActivity(true);
-                }
-                break;
-        }
-
-        return { wokeFromSleep, abruptWake };
+        return { wokeFromSleep };
     }
 
     update(
         dtMs: number,
-        smoothStats: StatVector,
         rawStats: StatVector,
-        emotion: Emotion,
-        battery: number,
-        charging: boolean,
-        sustainedMusicMs: number,
+        ctx: ActivityContext,
         inGame: boolean,
     ): { criticalBatteryWake: boolean; restlessWake: boolean } {
         this.previous = this.current;
@@ -131,11 +117,11 @@ export class ActivityDirector {
         let restlessWake = false;
 
         const dtSec = dtMs / 1000;
-        const canSleep = battery >= 0.15 || charging;
+        const canSleep = ctx.battery >= 0.15 || ctx.charging;
 
         if (inGame) {
-            if (this.current !== Activity.NONE) {
-                this.stopActivity(false);
+            if (this.current !== CoreActivity.NONE) {
+                this.stopActivity(false, ctx.independence);
             }
             return { criticalBatteryWake, restlessWake };
         }
@@ -146,112 +132,99 @@ export class ActivityDirector {
             return { criticalBatteryWake, restlessWake };
         }
 
-        // 1. Active Activity Tick
-        if (this.current !== Activity.NONE) {
+        // 1. Tick currently active behavior
+        if (this.current !== CoreActivity.NONE) {
             this.elapsedMs += dtMs;
             this.remainingMs -= dtMs;
 
-            if (this.current === Activity.SLEEPING) {
-                if (!canSleep) {
-                    this.stopActivity(true);
-                    criticalBatteryWake = true;
-                    return { criticalBatteryWake, restlessWake };
-                }
+            const activeBehavior = this.behaviors.get(this.current);
+            activeBehavior?.onTick?.(dtSec, rawStats, ctx);
 
-                const regenRate = charging ? 6.5 : 3.5;
-                rawStats.add("energy", regenRate * dtSec);
-                rawStats.add("wellbeing", 0.4 * dtSec);
+            if (this.current === CoreActivity.SLEEPING) {
+                if (!canSleep) {
+                    this.stopActivity(true, ctx.independence);
+                    return { criticalBatteryWake: true, restlessWake };
+                }
 
                 if (rawStats.energy >= 85) {
-                    this.stopActivity(false);
+                    this.stopActivity(false, ctx.independence);
                     return { criticalBatteryWake, restlessWake };
                 }
 
-                if (battery < 0.25 && !charging) {
+                if (ctx.battery < 0.25 && !ctx.charging) {
                     this.restlessTimerMs -= dtMs;
                     if (this.restlessTimerMs <= 0) {
-                        this.stopActivity(true);
-                        restlessWake = true;
+                        this.stopActivity(true, ctx.independence);
                         this.restlessTimerMs = 5000 + Math.random() * 4000;
-                        return { criticalBatteryWake, restlessWake };
+                        return { criticalBatteryWake, restlessWake: true };
                     }
                 }
-            } else {
-                this.applyNonSleepStats(dtSec, rawStats);
-                if (this.remainingMs <= 0) {
-                    this.stopActivity(false);
-                }
+            } else if (this.remainingMs <= 0) {
+                this.stopActivity(false, ctx.independence);
             }
 
             return { criticalBatteryWake, restlessWake };
         }
 
-        // 2. Evaluate Starting a New Activity
-        if (canSleep && smoothStats.energy < 16) {
-            this.startActivity(Activity.SLEEPING, 60_000);
+        // 2. Check immediate / reactive triggers (e.g. low-energy sleep, music jamming, tantrum)
+        for (const behavior of this.behaviors.values()) {
+            const immediate = behavior.shouldTriggerImmediately?.(ctx);
+            if (immediate) {
+                this.startActivity(behavior.id, immediate);
+                return { criticalBatteryWake, restlessWake };
+            }
+        }
+
+        // 3. Roll weighted spontaneous activity when randomized idle timer expires
+        this.nextActivityTimerMs = Math.max(0, this.nextActivityTimerMs - dtMs);
+        if (this.nextActivityTimerMs > 0) {
             return { criticalBatteryWake, restlessWake };
         }
 
-        this.cooldownMs = Math.max(0, this.cooldownMs - dtMs);
-        if (this.cooldownMs > 0) {
-            return { criticalBatteryWake, restlessWake };
+        const candidates: Array<{ behavior: ActivityBehavior; weight: number }> = [];
+        for (const behavior of this.behaviors.values()) {
+            const w = Math.max(0, behavior.getWeight(ctx));
+            if (w > 0) candidates.push({ behavior, weight: w });
         }
 
-        if (sustainedMusicMs >= 2000 && smoothStats.energy > 28) {
-            this.startActivity(Activity.JAMMING, 10_000 + Math.random() * 6000);
-        } else if (emotion === Emotion.MAD && smoothStats.energy > 62) {
-            this.startActivity(Activity.TANTRUM, 5000 + Math.random() * 3000);
-        } else if (
-            emotion === Emotion.HURT ||
-            emotion === Emotion.DEPRESSED ||
-            emotion === Emotion.DESPAIR
-        ) {
-            this.startActivity(Activity.SULKING, 12_000 + Math.random() * 6000);
-        } else if (
-            (emotion === Emotion.CONTENT ||
-                emotion === Emotion.IDLE ||
-                emotion === Emotion.BORED) &&
-            smoothStats.energy > 45 &&
-            Math.random() < 0.015
-        ) {
-            this.startActivity(Activity.INVESTIGATING, 9000 + Math.random() * 5000);
+        const stayIdleWeight = 1.5 + ctx.independence * 2.5;
+        const totalWeight = candidates.reduce((sum, c) => sum + c.weight, 0) + stayIdleWeight;
+
+        let roll = Math.random() * totalWeight;
+        for (const c of candidates) {
+            if (roll < c.weight) {
+                this.startActivity(c.behavior.id, c.behavior.createActivation(ctx));
+                return { criticalBatteryWake, restlessWake };
+            }
+            roll -= c.weight;
         }
+
+        this.rollNextIdleWindow(ctx.independence, false);
 
         return { criticalBatteryWake, restlessWake };
     }
 
-    private startActivity(activity: Activity, durationMs: number): void {
-        this.current = activity;
+    private startActivity(id: ActivityId, activation: ActivityActivation): void {
+        this.current = id;
         this.elapsedMs = 0;
-        this.remainingMs = durationMs;
+        this.remainingMs = activation.durationMs;
+        this.activation = activation;
     }
 
-    private stopActivity(interrupted: boolean): void {
-        this.current = Activity.NONE;
+    private stopActivity(interrupted: boolean, independence: number): void {
+        this.current = CoreActivity.NONE;
         this.elapsedMs = 0;
         this.remainingMs = 0;
         this.wasInterrupted = interrupted;
-        this.cooldownMs = interrupted ? 12_000 : 16_000;
+        this.activation = null;
+
+        this.rollNextIdleWindow(independence, interrupted);
     }
 
-    private applyNonSleepStats(dtSec: number, rawStats: StatVector): void {
-        switch (this.current) {
-            case Activity.JAMMING:
-                rawStats.add("wellbeing", 0.5 * dtSec);
-                rawStats.add("social", 0.4 * dtSec);
-                rawStats.add("energy", -0.3 * dtSec);
-                break;
-            case Activity.TANTRUM:
-                rawStats.add("energy", -1.8 * dtSec);
-                rawStats.add("wellbeing", -0.35 * dtSec);
-                break;
-            case Activity.INVESTIGATING:
-                rawStats.add("confidence", 0.3 * dtSec);
-                rawStats.add("energy", -0.35 * dtSec);
-                break;
-            case Activity.SULKING:
-                rawStats.add("social", -0.2 * dtSec);
-                break;
-        }
+    private rollNextIdleWindow(independence: number, interrupted: boolean): void {
+        const minMs = interrupted ? 10_000 : 12_000;
+        const maxMs = interrupted ? 20_000 : 28_000;
+        const raw = minMs + Math.random() * (maxMs - minMs);
+        this.nextActivityTimerMs = raw * (0.7 + independence * 0.9);
     }
 }

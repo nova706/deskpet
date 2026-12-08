@@ -1,8 +1,23 @@
-import type { Activity, ActivityState } from "./Activity";
+import type { ActivityId, ActivityState } from "./Activity";
 import type { Emotion } from "./Emotion";
 import type { GameRenderState } from "./MiniGame";
 import type { StatKey } from "./PersonalityTuning";
 import type { Trigger, TriggerPayload } from "./Trigger";
+
+export interface HabitatSnapshot {
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    readonly vx: number;
+    readonly vy: number;
+    readonly vz: number;
+    readonly depthScale: number;
+    readonly depthFog: number;
+    readonly squashX: number;
+    readonly squashY: number;
+    readonly isBracing: boolean;
+    readonly joltIntensity: number;
+}
 
 export interface EngineSnapshot {
     readonly emotion: Emotion;
@@ -11,8 +26,10 @@ export interface EngineSnapshot {
     readonly firedTrigger: Trigger | null;
     readonly triggerPayload: TriggerPayload | null;
     readonly activity: ActivityState;
-    readonly previousActivity: Activity;
+    readonly previousActivity: ActivityId;
+    readonly availableActivities: ReadonlyArray<{ id: ActivityId; label: string }>;
     readonly wantsToPlay: boolean;
+    readonly habitat: HabitatSnapshot;
     readonly stats: Record<StatKey, number>;
     readonly rawStats: Record<StatKey, number>;
     readonly gaze: { x: number; y: number };

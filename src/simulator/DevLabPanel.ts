@@ -1,4 +1,4 @@
-import { Activity } from "../core/contracts/Activity";
+import { CoreActivity, type ActivityId } from "../core/contracts/Activity";
 import { ALL_EMOTIONS, Emotion } from "../core/contracts/Emotion";
 import type { EngineSnapshot } from "../core/contracts/EngineSnapshot";
 import type { StatKey } from "../core/contracts/PersonalityTuning";
@@ -13,13 +13,15 @@ export class DevLabPanel {
     private readonly pauseCheckbox: HTMLInputElement;
     private readonly emotionSelect: HTMLSelectElement;
     private readonly activityEl: HTMLElement;
-
+    private renderedActivitySignature = "";
 
     constructor(
         private readonly root: HTMLElement,
         private readonly hal: BrowserHal,
         private readonly engine: PetEngine,
     ) {
+        const initialInd = Math.round(this.engine.getIndependence() * 100);
+
         this.root.innerHTML = `
       <h2>Hardware</h2>
       <div class="row"><label>Battery <span id="bat-v">82%</span></label><input id="battery" type="range" min="0" max="100" value="82" /></div>
@@ -39,7 +41,8 @@ export class DevLabPanel {
         <button type="button" id="sim-brake">🛑 Hard Brake</button>
         <button type="button" id="sim-drop">⬇️ Drop & Crash</button>
       </div>
-      <h2>Emotion Preview</h2>
+      <h2>Personality & Activity</h2>
+      <div class="row"><label>Independence <span id="ind-v">${initialInd}%</span></label><input id="independence" type="range" min="0" max="100" value="${initialInd}" /></div>
       <div class="row"><span>Activity</span><span class="mood" id="activity-id">NONE</span></div>
       <div class="row" style="flex-wrap: wrap; gap: 6px;" id="activities"></div>
       <div class="row"><span>Active</span><span class="mood" id="emotion-id">CONTENT</span></div>
@@ -68,13 +71,18 @@ export class DevLabPanel {
         this.buildTriggerButtons();
         this.bindEmotionPreview();
         this.bindHardwareInputs();
-        this.buildActivityButtons();
     }
 
     update(snapshot: EngineSnapshot): void {
         this.emotionEl.textContent = snapshot.emotion;
         this.batteryValEl.textContent = `${Math.round(this.hal.battery * 100)}%`;
-        this.activityEl.textContent = snapshot.activity.type;
+        this.activityEl.textContent = snapshot.activity.label;
+
+        const sig = snapshot.availableActivities.map((a) => a.id).join("|");
+        if (sig !== this.renderedActivitySignature) {
+            this.renderedActivitySignature = sig;
+            this.buildActivityButtons(snapshot.availableActivities);
+        }
 
         for (const key of STAT_KEYS) {
             const value = snapshot.stats[key];
@@ -145,7 +153,6 @@ export class DevLabPanel {
             btn.type = "button";
             btn.textContent = trigger.replaceAll("_", " ");
             btn.addEventListener("click", () => {
-                // Clear any manual emotion lock so trigger reactions & stat shifts are visible
                 if (this.emotionSelect.value !== "") {
                     this.emotionSelect.value = "";
                     this.engine.forceEmotion(null);
@@ -172,6 +179,12 @@ export class DevLabPanel {
         bindRange("#noise", (v) => (this.hal.noiseLevel = v / 100));
         bindRange("#timescale", (v) => (this.hal.timeScale = v));
 
+        const indValEl = this.root.querySelector<HTMLElement>("#ind-v")!;
+        bindRange("#independence", (v) => {
+            indValEl.textContent = `${v}%`;
+            this.engine.setIndependence(v / 100);
+        });
+
         const tiltx = this.root.querySelector<HTMLInputElement>("#tiltx")!;
         const tilty = this.root.querySelector<HTMLInputElement>("#tilty")!;
         const syncTilt = () => this.hal.setTilt(Number(tiltx.value) / 100, Number(tilty.value) / 100);
@@ -194,14 +207,25 @@ export class DevLabPanel {
         this.root.querySelector("#sim-drop")!.addEventListener("click", () => this.hal.simulateDropAndCrash());
     }
 
-    private buildActivityButtons(): void {
+    private buildActivityButtons(
+        activities: ReadonlyArray<{ id: ActivityId; label: string }>,
+    ): void {
         const actRoot = this.root.querySelector("#activities")!;
-        for (const act of Object.values(Activity)) {
+        actRoot.innerHTML = "";
+
+        const stopBtn = document.createElement("button");
+        stopBtn.type = "button";
+        stopBtn.textContent = "STOP ACTIVITY";
+        stopBtn.addEventListener("click", () => this.engine.forceActivity(null));
+        actRoot.appendChild(stopBtn);
+
+        for (const act of activities) {
+            if (act.id === CoreActivity.NONE) continue;
             const btn = document.createElement("button");
             btn.type = "button";
-            btn.textContent = act === Activity.NONE ? "STOP ACTIVITY" : act;
+            btn.textContent = act.label.toUpperCase();
             btn.addEventListener("click", () => {
-                this.engine.forceActivity(act === Activity.NONE ? null : act);
+                this.engine.forceActivity(act.id);
             });
             actRoot.appendChild(btn);
         }

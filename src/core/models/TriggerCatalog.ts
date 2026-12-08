@@ -25,6 +25,7 @@ export class TriggerCatalog {
         [Trigger.SHAKE]: { wellbeing: -3, energy: 10 },
         [Trigger.CRASH]: { wellbeing: -8, energy: 15, confidence: -6 },
         [Trigger.NUDGE]: { energy: 5, social: 5 },
+        [Trigger.GLASS_KNOCK]: { energy: 8, social: 8 },
         [Trigger.NAP]: { energy: -15 },
         [Trigger.CHARGE_START]: { wellbeing: 10, energy: 8, confidence: 6 },
         [Trigger.IGNORE_TICK]: { wellbeing: -1, social: -3 },
