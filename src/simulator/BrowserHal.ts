@@ -6,11 +6,11 @@ import {
     type ImuSample,
     type TouchSample,
 } from "../core/contracts/HardwareHAL";
+import { MicAudioAnalyzer } from "../core/models/MicAudioAnalyzer";
 
 export class BrowserHal implements HardwareHAL {
     battery = 0.82;
     charging = false;
-    noiseLevel = 0;
     timeScale = 1;
     accelX = 0;
     accelY = 0;
@@ -32,12 +32,10 @@ export class BrowserHal implements HardwareHAL {
     private nudgeUntil = 0;
     private pwrQueued = false;
     private bootQueued = false;
-    private micStream: MediaStream | null = null;
-    private micSource: MediaStreamAudioSourceNode | null = null;
-    private audioCtx: AudioContext | null = null;
-    private analyser: AnalyserNode | null = null;
-    private micData: Uint8Array<ArrayBuffer> | null = null;
-    micActive = false;
+    private readonly mic = new MicAudioAnalyzer();
+    noiseLevel = 0;
+    musicSimulated = false;
+    private musicDetected = false;
 
     now(): number {
         return (performance.now() - this.origin) * this.timeScale;
@@ -51,55 +49,35 @@ export class BrowserHal implements HardwareHAL {
         return this.charging;
     }
 
+    get micActive(): boolean {
+        return this.mic.isActive;
+    }
+
     getNoiseLevel(): number {
-        if (this.analyser && this.micData) {
-            this.analyser.getByteTimeDomainData(this.micData);
-            let sumSq = 0;
-            for (let i = 0; i < this.micData.length; i++) {
-                const norm = (this.micData[i] - 128) / 128;
-                sumSq += norm * norm;
-            }
-            const rms = Math.sqrt(sumSq / this.micData.length);
-            this.noiseLevel = Math.min(1, rms * 3.2);
+        if (this.mic.isActive) {
+            const analysis = this.mic.analyze();
+            this.noiseLevel = analysis.noiseLevel;
+            this.musicDetected = analysis.isMusic;
         }
         return this.noiseLevel;
     }
 
-    async enableMicrophone(): Promise<boolean> {
-        if (this.analyser) return true;
-        if (!navigator.mediaDevices?.getUserMedia) return false;
-
-        try {
-            const stream = await navigator.mediaDevices.getUserMedia({
-                audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-                video: false,
-            });
-            this.micStream = stream;
-            this.audioCtx = new AudioContext();
-            this.micSource = this.audioCtx.createMediaStreamSource(stream);
-            this.analyser = this.audioCtx.createAnalyser();
-            this.analyser.fftSize = 256;
-            this.micData = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
-            this.micSource.connect(this.analyser);
-            this.micActive = true;
-            return true;
-        } catch {
-            this.disableMicrophone();
-            return false;
+    isMusicDetected(): boolean {
+        if (this.mic.isActive) {
+            this.getNoiseLevel();
+            return this.musicDetected;
         }
+        return this.musicSimulated;
+    }
+
+    async enableMicrophone(): Promise<boolean> {
+        return this.mic.start();
     }
 
     disableMicrophone(): void {
-        this.micSource?.disconnect();
-        this.micStream?.getTracks().forEach((track) => track.stop());
-        void this.audioCtx?.close().catch(() => { });
-        this.micSource = null;
-        this.micStream = null;
-        this.audioCtx = null;
-        this.analyser = null;
-        this.micData = null;
-        this.micActive = false;
+        this.mic.stop();
         this.noiseLevel = 0;
+        this.musicDetected = false;
     }
 
     pollTouch(): TouchSample {

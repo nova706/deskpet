@@ -31,6 +31,7 @@ export class DevLabPanel {
         <input id="noise" type="range" min="0" max="100" value="0" />
       </div>
       <label class="check"><input id="live-mic" type="checkbox" /> Use live microphone</label>
+      <label class="check"><input id="sim-music" type="checkbox" /> Simulate music beat</label>
       <div class="row"><label>Time scale</label><input id="timescale" type="range" min="1" max="20" step="1" value="1" /></div>
       <div class="row"><label>Tilt X</label><input id="tiltx" type="range" min="-100" max="100" value="0" /></div>
       <div class="row"><label>Tilt Y</label><input id="tilty" type="range" min="-100" max="100" value="0" /></div>
@@ -221,6 +222,7 @@ export class DevLabPanel {
         const noiseSlider = this.root.querySelector<HTMLInputElement>("#noise")!;
         const noiseValEl = this.root.querySelector<HTMLElement>("#noise-v")!;
         const liveMicCheckbox = this.root.querySelector<HTMLInputElement>("#live-mic")!;
+        const simMusicCheckbox = this.root.querySelector<HTMLInputElement>("#sim-music")!;
 
         noiseSlider.addEventListener("input", () => {
             if (!this.hal.micActive) {
@@ -241,6 +243,10 @@ export class DevLabPanel {
                 noiseSlider.value = "0";
                 noiseValEl.textContent = "0%";
             }
+        });
+
+        simMusicCheckbox.addEventListener("change", () => {
+            this.hal.musicSimulated = simMusicCheckbox.checked;
         });
     }
 

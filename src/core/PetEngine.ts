@@ -212,12 +212,13 @@ export class PetEngine {
         const imu = hal.pollImu();
         const buttons = hal.pollButtons();
         const noise = hal.getNoiseLevel();
-        const noiseHigh = noise >= 0.78;
-        const noiseMedium = noise >= 0.58 && noise < 0.78;
+        const isMusic = hal.isMusicDetected();
+        const noiseHigh = noise >= 0.85;
+        const noiseMedium = noise >= 0.68 && noise < 0.85;
         const battery = hal.getBattery();
         const charging = hal.isCharging();
 
-        if (noise >= 0.2 && noise <= 0.56) {
+        if (isMusic) {
             this.sustainedMusicMs += dtMs;
         } else {
             this.sustainedMusicMs = Math.max(0, this.sustainedMusicMs - dtMs * 1.5);

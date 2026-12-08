@@ -6,6 +6,7 @@ import {
     type ImuSample,
     type TouchSample,
 } from "../core/contracts/HardwareHAL";
+import { MicAudioAnalyzer } from "../core/models/MicAudioAnalyzer";
 
 export class MobileDeviceHal implements HardwareHAL {
     private readonly origin = performance.now();
@@ -27,12 +28,9 @@ export class MobileDeviceHal implements HardwareHAL {
     private shakeUntil = 0;
     private nudgeUntil = 0;
 
+    private readonly mic = new MicAudioAnalyzer();
     private noiseLevel = 0;
-    private micStream: MediaStream | null = null;
-    private micSource: MediaStreamAudioSourceNode | null = null;
-    private audioCtx: AudioContext | null = null;
-    private analyser: AnalyserNode | null = null;
-    private micData: Uint8Array<ArrayBuffer> | null = null;
+    private musicDetected = false;
 
     private pwrQueued = false;
     private bootQueued = false;
@@ -53,18 +51,30 @@ export class MobileDeviceHal implements HardwareHAL {
     }
 
     getNoiseLevel(): number {
-        if (this.analyser && this.micData) {
-            this.analyser.getByteTimeDomainData(this.micData);
-            let sumSq = 0;
-            for (let i = 0; i < this.micData.length; i++) {
-                const norm = (this.micData[i] - 128) / 128;
-                sumSq += norm * norm;
-            }
-            const rms = Math.sqrt(sumSq / this.micData.length);
-            // Scale typical voice/clap RMS (0..0.35) into 0..1
-            this.noiseLevel = Math.min(1, rms * 3.2);
-        }
+        this.sampleAudio();
         return this.noiseLevel;
+    }
+
+    isMusicDetected(): boolean {
+        this.sampleAudio();
+        return this.musicDetected;
+    }
+
+    async enableMicrophone(): Promise<boolean> {
+        return this.mic.start();
+    }
+
+    disableMicrophone(): void {
+        this.mic.stop();
+        this.noiseLevel = 0;
+        this.musicDetected = false;
+    }
+
+    private sampleAudio(): void {
+        if (!this.mic.isActive) return;
+        const analysis = this.mic.analyze();
+        this.noiseLevel = analysis.noiseLevel;
+        this.musicDetected = analysis.isMusic;
     }
 
     pollTouch(): TouchSample {
@@ -122,43 +132,6 @@ export class MobileDeviceHal implements HardwareHAL {
         } catch {
             return false;
         }
-    }
-
-    /** Optionally enable microphone input for clap / loud noise detection. */
-    async enableMicrophone(): Promise<boolean> {
-        if (this.analyser) return true;
-        if (!navigator.mediaDevices?.getUserMedia) return false;
-
-        try {
-            const stream = await navigator.mediaDevices.getUserMedia({
-                audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-                video: false,
-            });
-            this.micStream = stream;
-            this.audioCtx = new AudioContext();
-            this.micSource = this.audioCtx.createMediaStreamSource(stream);
-            this.analyser = this.audioCtx.createAnalyser();
-            this.analyser.fftSize = 256;
-            this.micData = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
-            this.micSource.connect(this.analyser);
-            return true;
-        } catch {
-            this.disableMicrophone();
-            return false;
-        }
-    }
-
-    /** Release microphone stream and audio context so background media isn't interrupted. */
-    disableMicrophone(): void {
-        this.micSource?.disconnect();
-        this.micStream?.getTracks().forEach((track) => track.stop());
-        void this.audioCtx?.close().catch(() => {});
-        this.micSource = null;
-        this.micStream = null;
-        this.audioCtx = null;
-        this.analyser = null;
-        this.micData = null;
-        this.noiseLevel = 0;
     }
 
     bindCanvas(canvas: HTMLCanvasElement, bootButton?: HTMLButtonElement): void {

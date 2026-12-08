@@ -30,6 +30,7 @@ export interface HardwareHAL {
     getBattery(): number;
     isCharging(): boolean;
     getNoiseLevel(): number;
+    isMusicDetected(): boolean;
     pollTouch(): TouchSample;
     pollImu(): ImuSample;
     pollButtons(): ButtonSample;
