@@ -18,7 +18,14 @@ export class BrowserHal implements HardwareHAL {
   private scenarioTimer: number | null = null;
 
   private readonly origin = performance.now();
-  private touch: TouchSample = { down: false, x: DISPLAY_WIDTH / 2, y: DISPLAY_HEIGHT / 2 };
+  private touch: TouchSample = {
+    down: false,
+    x: DISPLAY_WIDTH / 2,
+    y: DISPLAY_HEIGHT / 2,
+    fingerCount: 0,
+    pinchDistance: 0,
+    pinchAngle: 0,
+  };
   private tiltX = 0;
   private tiltY = 0;
   private shakeUntil = 0;
@@ -69,11 +76,21 @@ export class BrowserHal implements HardwareHAL {
     return sample;
   }
 
-  setTouch(down: boolean, x: number, y: number): void {
+  setTouch(
+    down: boolean,
+    x: number,
+    y: number,
+    fingerCount = down ? 1 : 0,
+    pinchDistance = 0,
+    pinchAngle = 0,
+  ): void {
     this.touch = {
       down,
       x: Math.max(0, Math.min(DISPLAY_WIDTH, x)),
       y: Math.max(0, Math.min(DISPLAY_HEIGHT, y)),
+      fingerCount: down ? fingerCount : 0,
+      pinchDistance: down && fingerCount >= 2 ? pinchDistance : 0,
+      pinchAngle: down && fingerCount >= 2 ? pinchAngle : 0,
     };
   }
 
@@ -111,21 +128,33 @@ export class BrowserHal implements HardwareHAL {
       };
     };
 
+    const applyPointer = (ev: PointerEvent, down: boolean) => {
+      const { x, y } = toLocal(ev);
+      if (down && ev.shiftKey) {
+        const cx = DISPLAY_WIDTH / 2;
+        const cy = DISPLAY_HEIGHT / 2;
+        const dx = x - cx;
+        const dy = y - cy;
+        const dist = Math.max(20, Math.hypot(dx, dy) * 2);
+        const angle = Math.atan2(dy, dx);
+        this.setTouch(true, cx, cy, 2, dist, angle);
+      } else {
+        this.setTouch(down, x, y);
+      }
+    };
+
     canvas.addEventListener("pointerdown", (ev) => {
       canvas.setPointerCapture(ev.pointerId);
-      const { x, y } = toLocal(ev);
-      this.setTouch(true, x, y);
+      applyPointer(ev, true);
     });
 
     canvas.addEventListener("pointermove", (ev) => {
       if (!ev.buttons) return;
-      const { x, y } = toLocal(ev);
-      this.setTouch(true, x, y);
+      applyPointer(ev, true);
     });
 
     const release = (ev: PointerEvent) => {
-      const { x, y } = toLocal(ev);
-      this.setTouch(false, x, y);
+      applyPointer(ev, false);
     };
     canvas.addEventListener("pointerup", release);
     canvas.addEventListener("pointercancel", release);

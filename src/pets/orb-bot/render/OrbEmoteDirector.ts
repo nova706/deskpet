@@ -64,6 +64,10 @@ export class OrbEmoteDirector {
 
     private lookTimer = 2.0;
     private autonomousGaze = { x: 0, y: 0 };
+    private tapGaze = { x: 0, y: 0 };
+    private tapGazeTimer = 0;
+    private tapGazeDuration = 0.45;
+    private tapTiltRoll = 0;
     private ambientParticleTimer = 1.5;
 
     update(dtSec: number, snapshot: EngineSnapshot, isBracing: boolean): OrbKinematics {
@@ -92,8 +96,9 @@ export class OrbEmoteDirector {
         }
 
         // 2. Autonomous look-around (suppressed while sleeping or bracing against G-forces)
+        this.tapGazeTimer = Math.max(0, this.tapGazeTimer - dtSec);
         const userControllingGaze =
-            snapshot.touch.down || Math.hypot(snapshot.gaze.x, snapshot.gaze.y) > 0.08;
+            snapshot.touch.down || this.tapGazeTimer > 0 || Math.hypot(snapshot.gaze.x, snapshot.gaze.y) > 0.08;
 
         if (isSleeping || userControllingGaze || isBracing) {
             this.autonomousGaze = { x: 0, y: 0 };
@@ -210,6 +215,11 @@ export class OrbEmoteDirector {
             emoteRoll = Math.sin(this.dizzyTimer * 26) * 0.2 * this.dizzyTimer;
         }
 
+        if (this.tapGazeTimer > 0) {
+            const p = 1 - this.tapGazeTimer / this.tapGazeDuration;
+            emoteRoll += Math.sin(p * Math.PI) * this.tapTiltRoll;
+        }
+
         const squashWave = Math.sin(this.squash * Math.PI) * 0.1;
         const scaleX = 1 + squashWave + breathScale;
         const scaleY = 1 - squashWave + breathScale * 0.8;
@@ -235,9 +245,22 @@ export class OrbEmoteDirector {
             if (p.life <= 0) this.particles.splice(i, 1);
         }
 
-        // Use BRACE eyes when fighting G-force / free-fall if no explicit emote is active
+        let pinchEyeOverride: OrbEmoteType | null = null;
+        if (snapshot.pinch.active && !isSleeping) {
+            if (snapshot.pinch.ratio > 1.15) {
+                pinchEyeOverride = "SURPRISED";
+            } else if (snapshot.pinch.ratio < 0.85) {
+                pinchEyeOverride = "BRACE";
+            }
+        }
+
+        // Use pinch reaction or BRACE eyes when fighting G-force / free-fall if no explicit emote is active
         const resolvedEyeOverride =
-            this.activeEmote ?? (isBracing && !isSleeping ? "BRACE" : null);
+            pinchEyeOverride ?? this.activeEmote ?? (isBracing && !isSleeping ? "BRACE" : null);
+
+        const tapFade = this.tapGazeTimer > 0 ? Math.min(1, this.tapGazeTimer / 0.15) : 0;
+        const gazeOffsetX = this.tapGazeTimer > 0 ? this.tapGaze.x * tapFade : this.autonomousGaze.x;
+        const gazeOffsetY = this.tapGazeTimer > 0 ? this.tapGaze.y * tapFade : this.autonomousGaze.y;
 
         return {
             offsetX: offsetX + emoteJumpX,
@@ -249,8 +272,8 @@ export class OrbEmoteDirector {
             roll: stateRoll + emoteRoll,
             scaleX,
             scaleY,
-            gazeOffsetX: this.autonomousGaze.x,
-            gazeOffsetY: this.autonomousGaze.y,
+            gazeOffsetX,
+            gazeOffsetY,
             vitality,
             eyeOverride: resolvedEyeOverride,
         };
@@ -460,7 +483,15 @@ export class OrbEmoteDirector {
                 this.dizzyTimer = 0.5;
                 break;
             case Trigger.NUDGE:
-                this.setEyeEmote(justWokeUp ? "GROGGY_WAKE" : "SURPRISED", 0.7);
+                if (payload && payload.dirX !== undefined && payload.dirY !== undefined) {
+                    this.setEyeEmote(justWokeUp ? "GROGGY_WAKE" : "SURPRISED", 0.45);
+                    this.tapGaze = { x: payload.dirX, y: payload.dirY };
+                    this.tapGazeDuration = 0.45;
+                    this.tapGazeTimer = 0.45;
+                    this.tapTiltRoll = Math.max(-0.18, Math.min(0.18, payload.dirX * 0.16));
+                } else {
+                    this.setEyeEmote(justWokeUp ? "GROGGY_WAKE" : "SURPRISED", 0.7);
+                }
                 break;
         }
     }

@@ -2,6 +2,7 @@ import { Emotion } from "../../core/contracts/Emotion";
 import type { EngineSnapshot } from "../../core/contracts/EngineSnapshot";
 import { DISPLAY_HEIGHT, DISPLAY_WIDTH } from "../../core/contracts/HardwareHAL";
 import type { PetRenderer } from "../../core/contracts/PetRenderer";
+import { Trigger } from "../../core/contracts/Trigger";
 import { LabyrinthPainter } from "./games/LabyrinthPainter";
 import { OrbBodyPainter } from "./render/OrbBodyPainter";
 import { OrbEmoteDirector, type OrbKinematics } from "./render/OrbEmoteDirector";
@@ -45,8 +46,14 @@ export class OrbBotRenderer implements PetRenderer {
     };
 
     private smoothGaze = { x: 0, y: 0 };
+    private gazeSnapTimer = 0;
     private blinkTimer = 2.5;
     private blinkAmount = 0;
+
+    // Multi-touch directional pinch squish spring
+    private pinchScale = 1;
+    private pinchVelocity = 0;
+    private pinchAngle = 0;
 
     // Mini-game shrink & rolling marble state
     private gameBlend = 0;
@@ -56,8 +63,49 @@ export class OrbBotRenderer implements PetRenderer {
 
     update(dtSec: number, snapshot: EngineSnapshot): void {
         // 1. Apply crash impulse if high jerk was detected this tick
-        if (snapshot.firedTrigger === "CRASH") {
+        if (snapshot.firedTrigger === Trigger.CRASH) {
             this.inertia.applyCrashImpulse(snapshot.triggerPayload);
+        } else if (snapshot.firedTrigger === Trigger.NUDGE && snapshot.triggerPayload?.dirX !== undefined) {
+            this.gazeSnapTimer = 0.45;
+            if (snapshot.emotion !== Emotion.SLEEPING && !snapshot.activeGame) {
+                this.blinkAmount = 1;
+            }
+        }
+        this.gazeSnapTimer = Math.max(0, this.gazeSnapTimer - dtSec);
+
+        // Step spring-damped directional pinch squish
+        const pinchTarget = snapshot.pinch.active && !snapshot.activeGame ? snapshot.pinch.ratio : 1;
+        if (snapshot.pinch.active && !snapshot.activeGame) {
+            if (Math.abs(this.pinchScale - 1) < 0.03) {
+                this.pinchAngle = snapshot.pinch.angle;
+            } else {
+                const angleDiff = Math.atan2(
+                    Math.sin(snapshot.pinch.angle - this.pinchAngle),
+                    Math.cos(snapshot.pinch.angle - this.pinchAngle),
+                );
+                this.pinchAngle += angleDiff * (1 - Math.exp(-dtSec * 18));
+            }
+        }
+
+        const pinchStiffness = snapshot.pinch.active ? 220 : 260;
+        const pinchDamping = snapshot.pinch.active ? 26 : 11;
+        const pinchSubSteps = Math.max(1, Math.ceil(dtSec / 0.016));
+        const pinchH = Math.min(dtSec, 0.05) / pinchSubSteps;
+
+        for (let i = 0; i < pinchSubSteps; i++) {
+            const accel =
+                pinchStiffness * (pinchTarget - this.pinchScale) - pinchDamping * this.pinchVelocity;
+            this.pinchVelocity += accel * pinchH;
+            this.pinchScale = Math.max(0.4, Math.min(1.8, this.pinchScale + this.pinchVelocity * pinchH));
+        }
+
+        if (
+            !snapshot.pinch.active &&
+            Math.abs(this.pinchScale - 1) < 0.001 &&
+            Math.abs(this.pinchVelocity) < 0.01
+        ) {
+            this.pinchScale = 1;
+            this.pinchVelocity = 0;
         }
 
         // 2. Step 3D spring-mass inertia physics (allow orb to reach screen edges)
@@ -93,7 +141,8 @@ export class OrbBotRenderer implements PetRenderer {
             ? 0.15
             : Math.max(-1, Math.min(1, snapshot.gaze.y + this.kinematics.gazeOffsetY));
 
-        const gazeAlpha = 1 - Math.exp(-dtSec * (4.0 + 4.5 * vitality));
+        const gazeRate = this.gazeSnapTimer > 0 ? 22 : 4.0 + 4.5 * vitality;
+        const gazeAlpha = 1 - Math.exp(-dtSec * gazeRate);
         this.smoothGaze.x += (targetGazeX - this.smoothGaze.x) * gazeAlpha;
         this.smoothGaze.y += (targetGazeY - this.smoothGaze.y) * gazeAlpha;
 
@@ -181,6 +230,15 @@ export class OrbBotRenderer implements PetRenderer {
         ctx.save();
         ctx.translate(cx, cy);
         ctx.scale(emoteScaleX * wallScaleX, emoteScaleY * wallScaleY);
+
+        const effectivePinchScale = 1 + (this.pinchScale - 1) * (1 - this.gameBlend);
+        if (Math.abs(effectivePinchScale - 1) > 0.001) {
+            const sAlong = effectivePinchScale;
+            const sPerp = 1 / Math.sqrt(effectivePinchScale);
+            ctx.rotate(this.pinchAngle);
+            ctx.scale(sAlong, sPerp);
+            ctx.rotate(-this.pinchAngle);
+        }
 
         const spinAngle = this.kinematics.spinAngle * (1 - this.gameBlend);
 

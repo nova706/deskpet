@@ -21,6 +21,7 @@ export interface EngineSnapshot {
         accelZ: number;
     };
     readonly touch: { down: boolean; justPressed: boolean; x: number; y: number };
+    readonly pinch: { active: boolean; ratio: number; angle: number };
     readonly battery: number;
     readonly charging: boolean;
     readonly lowBattery: boolean;

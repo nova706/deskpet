@@ -9,7 +9,15 @@ import {
 
 export class MobileDeviceHal implements HardwareHAL {
     private readonly origin = performance.now();
-    private touch: TouchSample = { down: false, x: DISPLAY_WIDTH / 2, y: DISPLAY_HEIGHT / 2 };
+    private readonly activePointers = new Map<number, { x: number; y: number }>();
+    private touch: TouchSample = {
+        down: false,
+        x: DISPLAY_WIDTH / 2,
+        y: DISPLAY_HEIGHT / 2,
+        fingerCount: 0,
+        pinchDistance: 0,
+        pinchAngle: 0,
+    };
 
     private tiltX = 0;
     private tiltY = 0;
@@ -167,19 +175,20 @@ export class MobileDeviceHal implements HardwareHAL {
 
         canvas.addEventListener("pointerdown", (ev) => {
             canvas.setPointerCapture(ev.pointerId);
-            const { x, y } = toLocal(ev);
-            this.touch = { down: true, x, y };
+            this.activePointers.set(ev.pointerId, toLocal(ev));
+            this.syncTouchFromPointers();
         });
 
         canvas.addEventListener("pointermove", (ev) => {
-            if (!ev.buttons) return;
-            const { x, y } = toLocal(ev);
-            this.touch = { down: true, x, y };
+            if (!this.activePointers.has(ev.pointerId)) return;
+            this.activePointers.set(ev.pointerId, toLocal(ev));
+            this.syncTouchFromPointers();
         });
 
         const release = (ev: PointerEvent) => {
-            const { x, y } = toLocal(ev);
-            this.touch = { down: false, x, y };
+            const pos = toLocal(ev);
+            this.activePointers.delete(ev.pointerId);
+            this.syncTouchFromPointers(pos);
         };
         canvas.addEventListener("pointerup", release);
         canvas.addEventListener("pointercancel", release);
@@ -187,6 +196,47 @@ export class MobileDeviceHal implements HardwareHAL {
         bootButton?.addEventListener("click", () => {
             this.bootQueued = true;
         });
+    }
+
+    private syncTouchFromPointers(lastReleasePos?: { x: number; y: number }): void {
+        if (this.activePointers.size === 0) {
+            this.touch = {
+                down: false,
+                x: lastReleasePos?.x ?? this.touch.x,
+                y: lastReleasePos?.y ?? this.touch.y,
+                fingerCount: 0,
+                pinchDistance: 0,
+                pinchAngle: 0,
+            };
+            return;
+        }
+
+        const iter = this.activePointers.values();
+        const p1 = iter.next().value!;
+
+        if (this.activePointers.size === 1) {
+            this.touch = {
+                down: true,
+                x: p1.x,
+                y: p1.y,
+                fingerCount: 1,
+                pinchDistance: 0,
+                pinchAngle: 0,
+            };
+            return;
+        }
+
+        const p2 = iter.next().value!;
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        this.touch = {
+            down: true,
+            x: (p1.x + p2.x) * 0.5,
+            y: (p1.y + p2.y) * 0.5,
+            fingerCount: 2,
+            pinchDistance: Math.hypot(dx, dy),
+            pinchAngle: Math.atan2(dy, dx),
+        };
     }
 
     private handleMotion(ev: DeviceMotionEvent): void {

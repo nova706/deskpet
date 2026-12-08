@@ -209,7 +209,12 @@ export class PetEngine {
             } else if (noiseJustSpiked && this.trigger(Trigger.LOUD_NOISE, 1200)) {
                 firedTrigger = Trigger.LOUD_NOISE;
             } else if (gesture) {
-                const cooldown = gesture.trigger === Trigger.PET ? 350 : 500;
+                const cooldown =
+                    gesture.trigger === Trigger.PET
+                        ? 350
+                        : gesture.trigger === Trigger.NUDGE
+                            ? 220
+                            : 500;
                 if (this.trigger(gesture.trigger, cooldown, gesture.payload)) {
                     firedTrigger = gesture.trigger;
                     triggerPayload = gesture.payload;
@@ -246,6 +251,7 @@ export class PetEngine {
             rawStats: this.rawStats.toRecord(),
             gaze,
             touch: { down: touch.down, justPressed: touchJustPressed, x: touch.x, y: touch.y },
+            pinch: this.gestureRecognizer.getPinchState(),
             imu: { tiltX: imu.tiltX, tiltY: imu.tiltY, accelX: imu.accelX, accelY: imu.accelY, accelZ: imu.accelZ },
             battery,
             charging,

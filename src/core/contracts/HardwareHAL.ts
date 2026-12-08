@@ -5,6 +5,9 @@ export interface TouchSample {
     down: boolean;
     x: number;
     y: number;
+    fingerCount: number;
+    pinchDistance: number;
+    pinchAngle: number;
 }
 
 export interface ImuSample {
