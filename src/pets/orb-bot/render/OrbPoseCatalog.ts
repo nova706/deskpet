@@ -8,7 +8,9 @@ export type OrbEmoteType =
     | "FLINCH"
     | "GROGGY_WAKE"
     | "DEFEATED"
-    | "BRACE";
+    | "BRACE"
+    | "SLEEPING"
+    | "CURIOUS";
 
 export interface OrbEyePose {
     leftWidth: number;
@@ -86,16 +88,6 @@ export class OrbPoseCatalog {
             {
                 leftWidth: 32, leftHeight: 24, rightWidth: 32, rightHeight: 24,
                 topLid: 0.78, bottomLid: 0.06, leftLidAngle: 0, rightLidAngle: 0, color: "#9b7eff",
-            },
-        ],
-        [Emotion.SLEEPING]: [
-            {
-                leftWidth: 32, leftHeight: 16, rightWidth: 32, rightHeight: 16,
-                topLid: 0.48, bottomLid: 0.42, leftLidAngle: 0, rightLidAngle: 0, color: "#7b68ee",
-            },
-            {
-                leftWidth: 30, leftHeight: 14, rightWidth: 30, rightHeight: 14,
-                topLid: 0.52, bottomLid: 0.42, leftLidAngle: 0, rightLidAngle: 0, color: "#6a5acd",
             },
         ],
         [Emotion.BORED]: [
@@ -188,6 +180,14 @@ export class OrbPoseCatalog {
         BRACE: {
             leftWidth: 36, leftHeight: 24, rightWidth: 36, rightHeight: 24,
             topLid: 0.25, bottomLid: 0.25, leftLidAngle: 0.22, rightLidAngle: 0.22, color: "#ffe047",
+        },
+        SLEEPING: {
+            leftWidth: 32, leftHeight: 16, rightWidth: 32, rightHeight: 16,
+            topLid: 0.48, bottomLid: 0.42, leftLidAngle: 0, rightLidAngle: 0, color: "#7b68ee",
+        },
+        CURIOUS: {
+            leftWidth: 34, leftHeight: 38, rightWidth: 30, rightHeight: 32,
+            topLid: 0.04, bottomLid: 0.08, leftLidAngle: 0.14, rightLidAngle: -0.18, color: "#68e8ff",
         },
     };
 

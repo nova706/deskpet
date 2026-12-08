@@ -1,6 +1,8 @@
+import { Activity } from "../../../core/contracts/Activity";
 import { Emotion } from "../../../core/contracts/Emotion";
 import type { EngineSnapshot } from "../../../core/contracts/EngineSnapshot";
 import { Trigger, type TriggerPayload } from "../../../core/contracts/Trigger";
+import { OrbNavigator3D } from "./OrbNavigator3D";
 import type { OrbEmoteType } from "./OrbPoseCatalog";
 
 type SpinKind = "YAW_LEFT" | "YAW_RIGHT" | "PITCH_UP" | "PITCH_DOWN";
@@ -26,8 +28,6 @@ export interface OrbKinematics {
     roll: number;
     scaleX: number;
     scaleY: number;
-    gazeOffsetX: number;
-    gazeOffsetY: number;
     vitality: number;
     eyeOverride: OrbEmoteType | null;
 }
@@ -70,22 +70,28 @@ export class OrbEmoteDirector {
     private tapTiltRoll = 0;
     private ambientParticleTimer = 1.5;
 
-    update(dtSec: number, snapshot: EngineSnapshot, isBracing: boolean): OrbKinematics {
+    update(
+        dtSec: number,
+        snapshot: EngineSnapshot,
+        isBracing: boolean,
+        navigator: OrbNavigator3D,
+    ): OrbKinematics {
         const vitality = 0.35 + (snapshot.stats.energy / 100) * 0.8;
-        const isSleeping = snapshot.emotion === Emotion.SLEEPING;
+        const isSleeping = snapshot.activity.type === Activity.SLEEPING;
         const justWokeUp =
-            snapshot.transitioned &&
-            snapshot.previousEmotion === Emotion.SLEEPING &&
-            !isSleeping;
+            snapshot.previousActivity === Activity.SLEEPING && !isSleeping;
 
         this.motionPhase += dtSec * vitality;
 
-        // 1. Trigger, Wake-up, & Transition Reactions
+        // 1. Trigger, Wake-up, Interruption, & Transition Reactions
         if (snapshot.firedTrigger && snapshot.firedTrigger !== Trigger.NAP) {
             this.triggerEmote(snapshot.firedTrigger, snapshot.triggerPayload, justWokeUp);
         } else if (justWokeUp) {
             this.setEyeEmote("GROGGY_WAKE", 1.1);
             this.squash = 0.65;
+        } else if (snapshot.activity.interrupted) {
+            this.setEyeEmote("SURPRISED", 0.65);
+            this.squash = 0.7;
         } else if (snapshot.transitioned && !isSleeping) {
             if (snapshot.emotion === Emotion.MAD || snapshot.emotion === Emotion.HURT) {
                 this.setEyeEmote("SURPRISED", 0.55);
@@ -95,7 +101,7 @@ export class OrbEmoteDirector {
             this.squash = 0.65 * vitality;
         }
 
-        // 2. Autonomous look-around (suppressed while sleeping or bracing against G-forces)
+        // 2. Autonomous look-around & tap gaze routed through OrbNavigator3D when idle
         this.tapGazeTimer = Math.max(0, this.tapGazeTimer - dtSec);
         const userControllingGaze =
             snapshot.touch.down || this.tapGazeTimer > 0 || Math.hypot(snapshot.gaze.x, snapshot.gaze.y) > 0.08;
@@ -116,6 +122,13 @@ export class OrbEmoteDirector {
                     };
                 }
             }
+        }
+
+        if (snapshot.activity.type === Activity.NONE && !snapshot.activeGame) {
+            const tapFade = this.tapGazeTimer > 0 ? Math.min(1, this.tapGazeTimer / 0.15) : 0;
+            const lookX = this.tapGazeTimer > 0 ? this.tapGaze.x * tapFade : this.autonomousGaze.x;
+            const lookY = this.tapGazeTimer > 0 ? this.tapGaze.y * tapFade : this.autonomousGaze.y;
+            navigator.lookAt(lookX * 0.65, lookY * 0.45);
         }
 
         // 3. Decay active timers & step spin spring-damper physics
@@ -226,15 +239,10 @@ export class OrbEmoteDirector {
 
         // 6. Ambient Particles
         this.ambientParticleTimer -= dtSec;
-        if (this.ambientParticleTimer <= 0) {
-            if (isSleeping) {
-                this.ambientParticleTimer = 1.4 + Math.random() * 0.8;
-                this.spawnParticle("z", "#7b68ee");
-            } else {
-                this.ambientParticleTimer = (1.8 + Math.random() * 1.4) / vitality;
-                if (snapshot.emotion === Emotion.INTIMATE) this.spawnParticle("♥", "#ff5ca8");
-                else if (snapshot.emotion === Emotion.TIRED) this.spawnParticle("z", "#9b7eff");
-            }
+        if (this.ambientParticleTimer <= 0 && !isSleeping) {
+            this.ambientParticleTimer = (1.8 + Math.random() * 1.4) / vitality;
+            if (snapshot.emotion === Emotion.INTIMATE) this.spawnParticle("♥", "#ff5ca8");
+            else if (snapshot.emotion === Emotion.TIRED) this.spawnParticle("z", "#9b7eff");
         }
 
         for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -254,13 +262,8 @@ export class OrbEmoteDirector {
             }
         }
 
-        // Use pinch reaction or BRACE eyes when fighting G-force / free-fall if no explicit emote is active
         const resolvedEyeOverride =
             pinchEyeOverride ?? this.activeEmote ?? (isBracing && !isSleeping ? "BRACE" : null);
-
-        const tapFade = this.tapGazeTimer > 0 ? Math.min(1, this.tapGazeTimer / 0.15) : 0;
-        const gazeOffsetX = this.tapGazeTimer > 0 ? this.tapGaze.x * tapFade : this.autonomousGaze.x;
-        const gazeOffsetY = this.tapGazeTimer > 0 ? this.tapGaze.y * tapFade : this.autonomousGaze.y;
 
         return {
             offsetX: offsetX + emoteJumpX,
@@ -272,8 +275,6 @@ export class OrbEmoteDirector {
             roll: stateRoll + emoteRoll,
             scaleX,
             scaleY,
-            gazeOffsetX,
-            gazeOffsetY,
             vitality,
             eyeOverride: resolvedEyeOverride,
         };
@@ -342,13 +343,6 @@ export class OrbEmoteDirector {
     ): { offsetX: number; offsetY: number; roll: number; breathScale: number } {
         const t = this.motionPhase;
         switch (emotion) {
-            case Emotion.SLEEPING:
-                return {
-                    offsetX: Math.sin(t * 1.4) * 3,
-                    offsetY: 10 + Math.sin(t * 2.2) * 2.5,
-                    roll: Math.sin(t * 1.4) * 0.04,
-                    breathScale: Math.sin(t * 2.2) * 0.025,
-                };
             case Emotion.JOYFUL:
                 return {
                     offsetX: 0,
@@ -494,6 +488,10 @@ export class OrbEmoteDirector {
                 }
                 break;
         }
+    }
+
+    spawnCustomParticle(symbol: string, color: string): void {
+        this.spawnParticle(symbol, color);
     }
 
     private spawnParticle(symbol: string, color: string): void {

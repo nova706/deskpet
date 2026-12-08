@@ -1,3 +1,4 @@
+import type { Activity, ActivityState } from "./Activity";
 import type { Emotion } from "./Emotion";
 import type { GameRenderState } from "./MiniGame";
 import type { StatKey } from "./PersonalityTuning";
@@ -9,6 +10,8 @@ export interface EngineSnapshot {
     readonly transitioned: boolean;
     readonly firedTrigger: Trigger | null;
     readonly triggerPayload: TriggerPayload | null;
+    readonly activity: ActivityState;
+    readonly previousActivity: Activity;
     readonly wantsToPlay: boolean;
     readonly stats: Record<StatKey, number>;
     readonly rawStats: Record<StatKey, number>;

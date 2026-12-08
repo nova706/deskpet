@@ -1,3 +1,4 @@
+import { Activity } from "../core/contracts/Activity";
 import { ALL_EMOTIONS, Emotion } from "../core/contracts/Emotion";
 import type { EngineSnapshot } from "../core/contracts/EngineSnapshot";
 import type { StatKey } from "../core/contracts/PersonalityTuning";
@@ -11,6 +12,8 @@ export class DevLabPanel {
     private readonly batteryValEl: HTMLElement;
     private readonly pauseCheckbox: HTMLInputElement;
     private readonly emotionSelect: HTMLSelectElement;
+    private readonly activityEl: HTMLElement;
+
 
     constructor(
         private readonly root: HTMLElement,
@@ -37,6 +40,8 @@ export class DevLabPanel {
         <button type="button" id="sim-drop">⬇️ Drop & Crash</button>
       </div>
       <h2>Emotion Preview</h2>
+      <div class="row"><span>Activity</span><span class="mood" id="activity-id">NONE</span></div>
+      <div class="row" style="flex-wrap: wrap; gap: 6px;" id="activities"></div>
       <div class="row"><span>Active</span><span class="mood" id="emotion-id">CONTENT</span></div>
       <div class="row">
         <button type="button" id="emo-prev" aria-label="Previous emotion">‹</button>
@@ -57,16 +62,19 @@ export class DevLabPanel {
         this.batteryValEl = this.root.querySelector("#bat-v")!;
         this.pauseCheckbox = this.root.querySelector("#lablock")!;
         this.emotionSelect = this.root.querySelector("#emo-select")!;
+        this.activityEl = this.root.querySelector("#activity-id")!;
 
         this.buildStatBars();
         this.buildTriggerButtons();
         this.bindEmotionPreview();
         this.bindHardwareInputs();
+        this.buildActivityButtons();
     }
 
     update(snapshot: EngineSnapshot): void {
         this.emotionEl.textContent = snapshot.emotion;
         this.batteryValEl.textContent = `${Math.round(this.hal.battery * 100)}%`;
+        this.activityEl.textContent = snapshot.activity.type;
 
         for (const key of STAT_KEYS) {
             const value = snapshot.stats[key];
@@ -184,5 +192,18 @@ export class DevLabPanel {
         this.root.querySelector("#sim-turn-r")!.addEventListener("click", () => this.hal.simulateCarTurn(1));
         this.root.querySelector("#sim-brake")!.addEventListener("click", () => this.hal.simulateHardBrake());
         this.root.querySelector("#sim-drop")!.addEventListener("click", () => this.hal.simulateDropAndCrash());
+    }
+
+    private buildActivityButtons(): void {
+        const actRoot = this.root.querySelector("#activities")!;
+        for (const act of Object.values(Activity)) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = act === Activity.NONE ? "STOP ACTIVITY" : act;
+            btn.addEventListener("click", () => {
+                this.engine.forceActivity(act === Activity.NONE ? null : act);
+            });
+            actRoot.appendChild(btn);
+        }
     }
 }
