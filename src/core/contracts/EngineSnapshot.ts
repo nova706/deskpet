@@ -29,6 +29,7 @@ export interface EngineSnapshot {
     readonly previousActivity: ActivityId;
     readonly availableActivities: ReadonlyArray<{ id: ActivityId; label: string }>;
     readonly wantsToPlay: boolean;
+    readonly refusedInteraction: boolean;
     readonly habitat: HabitatSnapshot;
     readonly stats: Record<StatKey, number>;
     readonly rawStats: Record<StatKey, number>;

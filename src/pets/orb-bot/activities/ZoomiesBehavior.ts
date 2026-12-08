@@ -35,8 +35,6 @@ export class ZoomiesBehavior implements ActivityBehavior {
     shouldInterrupt(trigger: Trigger): boolean {
         return (
             trigger === Trigger.PET ||
-            trigger === Trigger.FEED ||
-            trigger === Trigger.GIFT ||
             trigger === Trigger.SCOLD ||
             trigger === Trigger.SHAKE ||
             trigger === Trigger.CRASH ||

@@ -1,13 +1,10 @@
 export enum Trigger {
-    FEED = "FEED",
     PLAY = "PLAY",
     PET = "PET",
     PRAISE = "PRAISE",
     SCOLD = "SCOLD",
-    GIFT = "GIFT",
     WIN_GAME = "WIN_GAME",
     LOSE_GAME = "LOSE_GAME",
-    REFUSE_PLAY = "REFUSE_PLAY",
     LOUD_NOISE = "LOUD_NOISE",
     SHAKE = "SHAKE",
     CRASH = "CRASH",

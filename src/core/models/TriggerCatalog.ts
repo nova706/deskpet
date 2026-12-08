@@ -12,15 +12,12 @@ export class TriggerCatalog {
     };
 
     private readonly deltas: Record<Trigger, Partial<Record<StatKey, number>>> = {
-        [Trigger.FEED]: { wellbeing: 12, energy: 5 },
         [Trigger.PLAY]: { wellbeing: 8, energy: 15, social: 4, confidence: 4 },
         [Trigger.PET]: { wellbeing: 6, energy: -3, social: 10 },
         [Trigger.PRAISE]: { wellbeing: 6, social: 4, confidence: 12 },
         [Trigger.SCOLD]: { wellbeing: -10, social: -6, confidence: -12 },
-        [Trigger.GIFT]: { wellbeing: 10, energy: 10 },
         [Trigger.WIN_GAME]: { wellbeing: 10, energy: 10, social: 6, confidence: 15 },
         [Trigger.LOSE_GAME]: { wellbeing: -4, energy: 6, social: 4, confidence: -10 },
-        [Trigger.REFUSE_PLAY]: { social: -2 },
         [Trigger.LOUD_NOISE]: { wellbeing: -4, energy: 20, confidence: -8 },
         [Trigger.SHAKE]: { wellbeing: -3, energy: 10 },
         [Trigger.CRASH]: { wellbeing: -8, energy: 15, confidence: -6 },

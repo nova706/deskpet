@@ -38,6 +38,11 @@ export class PetEngine {
     private prevAccel = { x: 0, y: 0, z: 1 };
     private sustainedGMs = 0;
     private sustainedMusicMs = 0;
+    private stillnessMs = 0;
+    private petStreak = 0;
+    private prevMediumNoise = false;
+
+    private refusedInteractionQueued = false;
 
     private lastBattery = 1;
     private lastCharging = false;
@@ -92,6 +97,17 @@ export class PetEngine {
     trigger(t: Trigger, cooldownMs = 600, payload: TriggerPayload | null = null): boolean {
         if ((this.cooldowns.get(t) ?? 0) > 0) return false;
 
+        // Probabilistic refusal for PLAY (swipe/pinch) and PET interactions
+        if (t === Trigger.PLAY || t === Trigger.PET) {
+            const kind = t === Trigger.PLAY ? "PLAY" : "PET";
+            if (this.shouldRefuseInteraction(kind)) {
+                this.rawStats.add("social", -1.5);
+                this.cooldowns.set(t, Math.max(cooldownMs, 650));
+                this.refusedInteractionQueued = true;
+                return false;
+            }
+        }
+
         const multiplier = this.tuning.triggerMultiplier[t] ?? 1;
         const delta = this.catalog.getDelta(t);
 
@@ -139,27 +155,13 @@ export class PetEngine {
         const target = id ? this.games.find((g) => g.id === id) : this.games[0];
         if (!target) return false;
 
-        const unwillingEmotions = new Set<Emotion>([
-            Emotion.TIRED,
-            Emotion.MAD,
-            Emotion.HURT,
-            Emotion.DEPRESSED,
-            Emotion.DESPAIR,
-        ]);
-
-        const currentActivity = this.activityDirector.getCurrent();
-        if (
-            currentActivity === CoreActivity.SLEEPING ||
-            currentActivity === "TANTRUM" ||
-            currentActivity === "SULKING" ||
-            unwillingEmotions.has(this.currentEmotion) ||
-            this.smoothStats.energy < 24
-        ) {
-            this.trigger(Trigger.REFUSE_PLAY, 800);
+        if (this.shouldRefuseInteraction("GAME")) {
+            this.rawStats.add("social", -2);
+            this.refusedInteractionQueued = true;
             return false;
         }
 
-        if (currentActivity === CoreActivity.ASK_TO_PLAY) {
+        if (this.activityDirector.getCurrent() === CoreActivity.ASK_TO_PLAY) {
             this.rawStats.add("social", 6);
         }
 
@@ -175,15 +177,19 @@ export class PetEngine {
         this.queuedTrigger = null;
         this.queuedPayload = null;
 
+        const refusedInteraction = this.refusedInteractionQueued;
+        this.refusedInteractionQueued = false;
+
         const touch = hal.pollTouch();
         const imu = hal.pollImu();
         const buttons = hal.pollButtons();
         const noise = hal.getNoiseLevel();
-        const noiseHigh = noise >= 0.75;
+        const noiseHigh = noise >= 0.78;
+        const noiseMedium = noise >= 0.58 && noise < 0.78;
         const battery = hal.getBattery();
         const charging = hal.isCharging();
 
-        if (noise >= 0.2 && noise <= 0.68) {
+        if (noise >= 0.2 && noise <= 0.56) {
             this.sustainedMusicMs += dtMs;
         } else {
             this.sustainedMusicMs = Math.max(0, this.sustainedMusicMs - dtMs * 1.5);
@@ -192,11 +198,17 @@ export class PetEngine {
         const touchJustPressed = touch.down && !this.prevTouch;
         const nudgeJustStarted = imu.nudged && !this.prevNudge;
         const noiseJustSpiked = noiseHigh && !this.prevNoiseHigh;
+        const mediumNoiseJustSpiked = noiseMedium && !this.prevMediumNoise;
         const chargeJustStarted = charging && !this.prevCharging;
+
+        if (!touch.down) {
+            this.petStreak = 0;
+        }
 
         this.prevTouch = touch.down;
         this.prevNudge = imu.nudged;
         this.prevNoiseHigh = noiseHigh;
+        this.prevMediumNoise = noiseMedium;
         this.prevCharging = charging;
         this.lastBattery = battery;
         this.lastCharging = charging;
@@ -209,6 +221,10 @@ export class PetEngine {
             this.requestGame();
         }
 
+        if (buttons.pwrPressed && this.trigger(Trigger.NAP, 1500)) {
+            firedTrigger = Trigger.NAP;
+        }
+
         const activeGame = this.games.find((g) => g.active) ?? null;
         const gesture = this.gestureRecognizer.update(dtMs, touch);
 
@@ -219,6 +235,26 @@ export class PetEngine {
         const dAz = imu.accelZ - this.prevAccel.z;
         const jerkMag = Math.hypot(dAx, dAy, dAz);
         this.prevAccel = { x: imu.accelX, y: imu.accelY, z: imu.accelZ };
+
+        // Track device stillness (laid flat on a table/desk) -> triggers NAP when tired
+        const isDeviceStill =
+            !touch.down &&
+            !imu.shaken &&
+            !imu.nudged &&
+            jerkMag < 0.04 &&
+            Math.hypot(imu.tiltX, imu.tiltY) < 0.15;
+
+        if (isDeviceStill && !activeGame && this.activityDirector.getCurrent() === CoreActivity.NONE) {
+            this.stillnessMs += dtMs;
+            if (this.stillnessMs >= 14_000 && this.smoothStats.energy < 65) {
+                this.stillnessMs = 0;
+                if (this.trigger(Trigger.NAP, 5000)) {
+                    firedTrigger = Trigger.NAP;
+                }
+            }
+        } else {
+            this.stillnessMs = 0;
+        }
 
         const lateralG = Math.hypot(imu.accelX, imu.accelY);
         if (lateralG > 0.45) {
@@ -257,18 +293,29 @@ export class PetEngine {
                 firedTrigger = Trigger.SHAKE;
             } else if (noiseJustSpiked && this.trigger(Trigger.LOUD_NOISE, 1200)) {
                 firedTrigger = Trigger.LOUD_NOISE;
+            } else if (mediumNoiseJustSpiked && this.isMisbehaving() && this.trigger(Trigger.SCOLD, 1200)) {
+                firedTrigger = Trigger.SCOLD;
             } else if (gesture) {
-                const cooldown =
-                    gesture.trigger === Trigger.PET
-                        ? 350
-                        : gesture.trigger === Trigger.GLASS_KNOCK
+                if (gesture.trigger === Trigger.PET) {
+                    this.petStreak++;
+                    if (this.petStreak >= 4 && this.trigger(Trigger.PRAISE, 2500)) {
+                        this.petStreak = 0;
+                        firedTrigger = Trigger.PRAISE;
+                    } else if (this.trigger(Trigger.PET, 350, gesture.payload)) {
+                        firedTrigger = Trigger.PET;
+                        triggerPayload = gesture.payload;
+                    }
+                } else {
+                    const cooldown =
+                        gesture.trigger === Trigger.GLASS_KNOCK
                             ? 400
                             : gesture.trigger === Trigger.NUDGE
                                 ? 180
                                 : 500;
-                if (this.trigger(gesture.trigger, cooldown, gesture.payload)) {
-                    firedTrigger = gesture.trigger;
-                    triggerPayload = gesture.payload;
+                    if (this.trigger(gesture.trigger, cooldown, gesture.payload)) {
+                        firedTrigger = gesture.trigger;
+                        triggerPayload = gesture.payload;
+                    }
                 }
             } else if (nudgeJustStarted && this.trigger(Trigger.NUDGE, 800)) {
                 firedTrigger = Trigger.NUDGE;
@@ -302,6 +349,7 @@ export class PetEngine {
             availableActivities: this.activityDirector.getRegisteredList(),
             wantsToPlay:
                 this.activityDirector.getCurrent() === CoreActivity.ASK_TO_PLAY && activeGame === null,
+            refusedInteraction,
             habitat: habitatSnapshot,
             stats: this.smoothStats.toRecord(),
             rawStats: this.rawStats.toRecord(),
@@ -320,6 +368,80 @@ export class PetEngine {
             lowBattery: battery < 0.15 && !charging,
             activeGame: activeGame ? activeGame.getState() : null,
         };
+    }
+
+    private isMisbehaving(): boolean {
+        const act = this.activityDirector.getCurrent();
+        return (
+            act === "TANTRUM" ||
+            act === "ZOOMIES" ||
+            this.currentEmotion === Emotion.MAD
+        );
+    }
+
+    private shouldRefuseInteraction(kind: "GAME" | "PLAY" | "PET"): boolean {
+        const act = this.activityDirector.getCurrent();
+        const emotion = this.currentEmotion;
+        const independence = this.getIndependence();
+
+        // Never refuse a game when the pet actively asked to play
+        if (kind === "GAME" && act === CoreActivity.ASK_TO_PLAY) {
+            return false;
+        }
+
+        // Sleeping pets don't play games or do swipe-spins
+        if (act === CoreActivity.SLEEPING && (kind === "GAME" || kind === "PLAY")) {
+            return true;
+        }
+
+        let refuseChance = 0;
+
+        // 1. Activity-based resistance
+        if (act === "TANTRUM") {
+            refuseChance = kind === "PET" ? 0.55 : 0.92;
+        } else if (act === "SULKING") {
+            refuseChance = kind === "PET" ? 0.35 : 0.72;
+        } else if (act === CoreActivity.SLEEPING && kind === "PET") {
+            refuseChance = 0.2;
+        }
+
+        // 2. Emotion-based resistance
+        switch (emotion) {
+            case Emotion.MAD:
+                refuseChance = Math.max(refuseChance, kind === "PET" ? 0.65 : 0.88);
+                break;
+            case Emotion.DESPAIR:
+                refuseChance = Math.max(refuseChance, kind === "PET" ? 0.5 : 0.85);
+                break;
+            case Emotion.HURT:
+            case Emotion.DEPRESSED:
+                refuseChance = Math.max(refuseChance, kind === "PET" ? 0.3 : 0.65);
+                break;
+            case Emotion.TIRED:
+                refuseChance = Math.max(refuseChance, kind === "PET" ? 0.15 : 0.7);
+                break;
+            case Emotion.DISAPPOINTED:
+            case Emotion.BORED:
+                refuseChance = Math.max(refuseChance, kind === "PET" ? 0.1 : 0.32);
+                break;
+        }
+
+        // 3. Low energy penalty for active play
+        if (this.smoothStats.energy < 24 && (kind === "GAME" || kind === "PLAY")) {
+            const fatigue = (24 - this.smoothStats.energy) / 24;
+            refuseChance = Math.max(refuseChance, 0.45 + fatigue * 0.45);
+        }
+
+        // If the pet is in a positive/neutral mood and has decent energy, don't randomly refuse
+        if (refuseChance <= 0) {
+            return false;
+        }
+
+        // 4. Scale slightly by personality independence (-15% for clingy, +15% for aloof)
+        const independenceShift = (independence - 0.5) * 0.3;
+        const finalOdds = Math.max(0.05, Math.min(0.96, refuseChance + independenceShift));
+
+        return Math.random() < finalOdds;
     }
 
     private buildActivityContext(): ActivityContext {

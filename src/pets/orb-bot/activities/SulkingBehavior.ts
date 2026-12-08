@@ -34,8 +34,6 @@ export class SulkingBehavior implements ActivityBehavior {
         return (
             trigger === Trigger.PET ||
             trigger === Trigger.PRAISE ||
-            trigger === Trigger.GIFT ||
-            trigger === Trigger.FEED ||
             trigger === Trigger.SHAKE ||
             trigger === Trigger.CRASH ||
             trigger === Trigger.LOUD_NOISE

@@ -83,9 +83,15 @@ export class OrbEmoteDirector {
 
         this.motionPhase += dtSec * vitality;
 
-        // 1. Trigger, Wake-up, Interruption, & Transition Reactions
+        // 1. Trigger, Refusal, Wake-up, Interruption, & Transition Reactions
         if (snapshot.firedTrigger && snapshot.firedTrigger !== Trigger.NAP) {
             this.triggerEmote(snapshot.firedTrigger, snapshot.triggerPayload, justWokeUp);
+        } else if (snapshot.refusedInteraction) {
+            this.squash = 0.8;
+            this.setEyeEmote("FLINCH", 0.9);
+            this.shakeNoDuration = 0.75;
+            this.shakeNoCycles = 2.5;
+            this.shakeNoTimer = 0.75;
         } else if (justWokeUp) {
             this.setEyeEmote("GROGGY_WAKE", 1.1);
             this.squash = 0.65;
@@ -430,17 +436,10 @@ export class OrbEmoteDirector {
                 this.shakeNoCycles = 2;
                 this.shakeNoTimer = 1.25;
                 break;
-            case Trigger.REFUSE_PLAY:
-                this.setEyeEmote("FLINCH", 0.9);
-                this.shakeNoDuration = 0.75;
-                this.shakeNoCycles = 2.5;
-                this.shakeNoTimer = 0.75;
-                break;
             case Trigger.PLAY:
                 this.setEyeEmote("HAPPY_POP", 1.05);
                 this.startSwipeOrRandomSpin(payload);
                 break;
-            case Trigger.GIFT:
             case Trigger.PRAISE:
                 this.setEyeEmote("HAPPY_POP", 1.1);
                 this.startSwipeOrRandomSpin(null);
@@ -455,9 +454,6 @@ export class OrbEmoteDirector {
                 if (Math.random() < 0.45) {
                     this.spawnParticle("♥", "#ff5ca8");
                 }
-                break;
-            case Trigger.FEED:
-                this.setEyeEmote("HAPPY_POP", 0.9);
                 break;
             case Trigger.CRASH:
                 this.setEyeEmote("FLINCH", 1.35);

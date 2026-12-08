@@ -36,8 +36,6 @@ export class JammingBehavior implements ActivityBehavior {
         return (
             trigger === Trigger.PET ||
             trigger === Trigger.NUDGE ||
-            trigger === Trigger.FEED ||
-            trigger === Trigger.GIFT ||
             trigger === Trigger.SHAKE ||
             trigger === Trigger.CRASH ||
             trigger === Trigger.LOUD_NOISE
