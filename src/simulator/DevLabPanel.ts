@@ -26,7 +26,11 @@ export class DevLabPanel {
       <h2>Hardware</h2>
       <div class="row"><label>Battery <span id="bat-v">82%</span></label><input id="battery" type="range" min="0" max="100" value="82" /></div>
       <label class="check"><input id="charging" type="checkbox" /> Charging</label>
-      <div class="row"><label>Noise level</label><input id="noise" type="range" min="0" max="100" value="0" /></div>
+      <div class="row">
+        <label>Noise <span id="noise-v">0%</span></label>
+        <input id="noise" type="range" min="0" max="100" value="0" />
+      </div>
+      <label class="check"><input id="live-mic" type="checkbox" /> Use live microphone</label>
       <div class="row"><label>Time scale</label><input id="timescale" type="range" min="1" max="20" step="1" value="1" /></div>
       <div class="row"><label>Tilt X</label><input id="tiltx" type="range" min="-100" max="100" value="0" /></div>
       <div class="row"><label>Tilt Y</label><input id="tilty" type="range" min="-100" max="100" value="0" /></div>
@@ -94,6 +98,14 @@ export class DevLabPanel {
             if (slider && document.activeElement !== slider) {
                 slider.value = String(Math.round(value));
             }
+        }
+
+        if (this.hal.micActive) {
+            const pct = Math.round(this.hal.noiseLevel * 100);
+            const noiseSlider = this.root.querySelector<HTMLInputElement>("#noise");
+            const noiseValEl = this.root.querySelector<HTMLElement>("#noise-v");
+            if (noiseSlider) noiseSlider.value = String(pct);
+            if (noiseValEl) noiseValEl.textContent = `${pct}%`;
         }
     }
 
@@ -205,6 +217,31 @@ export class DevLabPanel {
         this.root.querySelector("#sim-turn-r")!.addEventListener("click", () => this.hal.simulateCarTurn(1));
         this.root.querySelector("#sim-brake")!.addEventListener("click", () => this.hal.simulateHardBrake());
         this.root.querySelector("#sim-drop")!.addEventListener("click", () => this.hal.simulateDropAndCrash());
+
+        const noiseSlider = this.root.querySelector<HTMLInputElement>("#noise")!;
+        const noiseValEl = this.root.querySelector<HTMLElement>("#noise-v")!;
+        const liveMicCheckbox = this.root.querySelector<HTMLInputElement>("#live-mic")!;
+
+        noiseSlider.addEventListener("input", () => {
+            if (!this.hal.micActive) {
+                const v = Number(noiseSlider.value);
+                noiseValEl.textContent = `${v}%`;
+                this.hal.noiseLevel = v / 100;
+            }
+        });
+
+        liveMicCheckbox.addEventListener("change", async () => {
+            if (liveMicCheckbox.checked) {
+                const ok = await this.hal.enableMicrophone();
+                if (!ok) {
+                    liveMicCheckbox.checked = false;
+                }
+            } else {
+                this.hal.disableMicrophone();
+                noiseSlider.value = "0";
+                noiseValEl.textContent = "0%";
+            }
+        });
     }
 
     private buildActivityButtons(
