@@ -31,6 +31,7 @@ export class OrbActivityChoreographer {
     private readonly routines = new Map<ActivityId, OrbActivityRoutine>();
     private readonly fallbackRoutine = new IdleRoamRoutine();
     private lastActivity: ActivityId = OrbActivity.NONE;
+    private lastElapsedMs = 0;
     private lastTarget: Vec3 = { x: 0, y: 0.1, z: 0.55 };
     private phase = 0;
 
@@ -59,10 +60,14 @@ export class OrbActivityChoreographer {
         habitat?: HabitatController,
     ): ActivityChoreography {
         const act = snapshot.activity.type;
-        const justStarted = act !== this.lastActivity;
+        const elapsedMs = snapshot.activity.elapsedMs;
+        // Detect both activity switches AND same-activity restarts (e.g. tapping a new spot while investigating)
+        const justStarted = act !== this.lastActivity || elapsedMs < this.lastElapsedMs;
         this.lastActivity = act;
+        this.lastElapsedMs = elapsedMs;
 
         this.phase += dtSec * (0.7 + 0.3 * vitality);
+
 
         const trackedHabitat: HabitatController | undefined = habitat
             ? {

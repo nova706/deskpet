@@ -35,6 +35,8 @@ export class PetEngine {
     private prevNoiseHigh = false;
     private prevCharging = false;
 
+    private tapAnnoyance = 0;
+
     private prevAccel = { x: 0, y: 0, z: 1 };
     private sustainedGMs = 0;
     private sustainedMusicMs = 0;
@@ -106,6 +108,32 @@ export class PetEngine {
                 this.refusedInteractionQueued = true;
                 return false;
             }
+        }
+
+        // Single-tap pokes (NUDGE with coords) build annoyance & allow refusal;
+        // deliberate 3-tap GLASS_KNOCK calls the pet to the glass cleanly.
+        const isSingleTapPoke =
+            t === Trigger.NUDGE && payload?.x !== undefined && payload?.y !== undefined;
+
+        if (isSingleTapPoke) {
+            this.tapAnnoyance += 0.85;
+
+            // Poking repeatedly gradually frustrates the pet
+            if (this.tapAnnoyance > 2.2) {
+                const frustration = Math.min(3.5, (this.tapAnnoyance - 2.2) * 1.1);
+                this.rawStats.add("wellbeing", -frustration);
+                this.rawStats.add("social", -frustration * 0.5);
+            }
+
+            if (this.shouldRefuseInteraction("TAP")) {
+                this.rawStats.add("wellbeing", -1.2);
+                this.cooldowns.set(t, Math.max(cooldownMs, 550));
+                this.refusedInteractionQueued = true;
+                return false;
+            }
+        } else if (t === Trigger.GLASS_KNOCK) {
+            // Reset tap annoyance since the user performed a knock gesture rather than random poking
+            this.tapAnnoyance = Math.max(0, this.tapAnnoyance - 1.5);
         }
 
         const multiplier = this.tuning.triggerMultiplier[t] ?? 1;
@@ -379,17 +407,15 @@ export class PetEngine {
         );
     }
 
-    private shouldRefuseInteraction(kind: "GAME" | "PLAY" | "PET"): boolean {
+    private shouldRefuseInteraction(kind: "GAME" | "PLAY" | "PET" | "TAP"): boolean {
         const act = this.activityDirector.getCurrent();
         const emotion = this.currentEmotion;
         const independence = this.getIndependence();
 
-        // Never refuse a game when the pet actively asked to play
         if (kind === "GAME" && act === CoreActivity.ASK_TO_PLAY) {
             return false;
         }
 
-        // Sleeping pets don't play games or do swipe-spins
         if (act === CoreActivity.SLEEPING && (kind === "GAME" || kind === "PLAY")) {
             return true;
         }
@@ -403,6 +429,8 @@ export class PetEngine {
             refuseChance = kind === "PET" ? 0.35 : 0.72;
         } else if (act === CoreActivity.SLEEPING && kind === "PET") {
             refuseChance = 0.2;
+        } else if (act === CoreActivity.SLEEPING && kind === "TAP") {
+            refuseChance = 0.45;
         }
 
         // 2. Emotion-based resistance
@@ -418,26 +446,30 @@ export class PetEngine {
                 refuseChance = Math.max(refuseChance, kind === "PET" ? 0.3 : 0.65);
                 break;
             case Emotion.TIRED:
-                refuseChance = Math.max(refuseChance, kind === "PET" ? 0.15 : 0.7);
+                refuseChance = Math.max(refuseChance, kind === "PET" ? 0.15 : 0.65);
                 break;
             case Emotion.DISAPPOINTED:
             case Emotion.BORED:
-                refuseChance = Math.max(refuseChance, kind === "PET" ? 0.1 : 0.32);
+                refuseChance = Math.max(refuseChance, kind === "PET" ? 0.1 : 0.28);
                 break;
         }
 
-        // 3. Low energy penalty for active play
+        // 3. Repeated tap spam increases refusal odds rapidly
+        if (kind === "TAP" && this.tapAnnoyance > 1.8) {
+            const spamOdds = Math.min(0.92, (this.tapAnnoyance - 1.8) * 0.28);
+            refuseChance = Math.max(refuseChance, spamOdds);
+        }
+
+        // 4. Low energy penalty for active play
         if (this.smoothStats.energy < 24 && (kind === "GAME" || kind === "PLAY")) {
             const fatigue = (24 - this.smoothStats.energy) / 24;
             refuseChance = Math.max(refuseChance, 0.45 + fatigue * 0.45);
         }
 
-        // If the pet is in a positive/neutral mood and has decent energy, don't randomly refuse
         if (refuseChance <= 0) {
             return false;
         }
 
-        // 4. Scale slightly by personality independence (-15% for clingy, +15% for aloof)
         const independenceShift = (independence - 0.5) * 0.3;
         const finalOdds = Math.max(0.05, Math.min(0.96, refuseChance + independenceShift));
 
@@ -465,6 +497,9 @@ export class PetEngine {
             this.override.remainingMs -= dtMs;
             if (this.override.remainingMs <= 0) this.override = null;
         }
+
+        // Decay tap annoyance over ~6 seconds when left alone
+        this.tapAnnoyance = Math.max(0, this.tapAnnoyance - (dtMs / 1000) * 0.45);
     }
 
     private updateStats(

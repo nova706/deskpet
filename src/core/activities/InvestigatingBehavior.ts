@@ -37,6 +37,16 @@ export class InvestigatingBehavior implements ActivityBehavior {
             return null;
         }
 
+        // When already investigating a tap, almost always pivot to the new spot unless low-energy/aloof
+        const interestChance =
+            current === CoreActivity.INVESTIGATING
+                ? Math.max(0.35, 0.95 - ctx.independence * 0.35)
+                : Math.max(0.25, 0.85 - ctx.independence * 0.45);
+
+        if (Math.random() > interestChance) {
+            return null;
+        }
+
         const tappedPoi = this.layout.findNearestLandmark(
             payload.x,
             payload.y,
@@ -54,17 +64,12 @@ export class InvestigatingBehavior implements ActivityBehavior {
             };
         }
 
-        const curiosityChance = 0.85 - ctx.independence * 0.45;
-        if (current === CoreActivity.NONE && Math.random() < curiosityChance) {
-            return {
-                durationMs: 4500 + Math.random() * 1800,
-                focusX: payload.x,
-                focusY: payload.y,
-                singleSpot: true,
-            };
-        }
-
-        return null;
+        return {
+            durationMs: 4500 + Math.random() * 1800,
+            focusX: payload.x,
+            focusY: payload.y,
+            singleSpot: true,
+        };
     }
 
     createActivation(): ActivityActivation {
