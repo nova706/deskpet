@@ -1,0 +1,33 @@
+export const DISPLAY_WIDTH = 368;
+export const DISPLAY_HEIGHT = 448;
+
+export interface TouchSample {
+    down: boolean;
+    x: number;
+    y: number;
+}
+
+export interface ImuSample {
+    tiltX: number;  // -1..1 steady gravity lean
+    tiltY: number;  // -1..1 steady gravity lean
+    accelX: number; // Linear lateral G-force (-2..2g, 0 = rest)
+    accelY: number; // Linear longitudinal G-force (-2..2g, 0 = rest)
+    accelZ: number; // Vertical G-force (1 = resting face-up, 0 = free-fall, >2 = floor impact)
+    shaken: boolean;
+    nudged: boolean;
+}
+
+export interface ButtonSample {
+    pwrPressed: boolean;
+    bootPressed: boolean;
+}
+
+export interface HardwareHAL {
+    now(): number;
+    getBattery(): number;
+    isCharging(): boolean;
+    getNoiseLevel(): number;
+    pollTouch(): TouchSample;
+    pollImu(): ImuSample;
+    pollButtons(): ButtonSample;
+}

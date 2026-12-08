@@ -1,6 +1,6 @@
 # Deskpet
 
-Browser-first desk pet that emulates a [Waveshare ESP32-S3-Touch-AMOLED-1.8](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.8) panel (368×448). Pet logic is TypeScript behind a hardware HAL so a later ESP32/LVGL port can swap the display and sensors without rewriting mood or animation.
+Browser-first desk pet targeting the [Waveshare ESP32-S3-Touch-AMOLED-1.8](https://waveshare.com) panel (368×448). Core pet logic is written in pure, object-oriented TypeScript behind a hardware abstraction layer (`HardwareHAL`) so a single pet cartridge can be ported cleanly to C++ on the ESP32.
 
 ## Run
 
@@ -9,20 +9,13 @@ npm install
 npm run dev
 ```
 
-Open the Vite URL, then tap the screen, use PWR/BOOT, or the lab panel. Keyboard: `P` PWR, `B` BOOT, `S` shake, `N` nudge (look).
+Keyboard shortcuts: `P` PWR · `B` BOOT · `S` shake · `N` nudge.
+`npm test` runs the unit test suite.
 
-`npm test` runs the unit tests.
+## Architecture
 
-In the lab, choose a personality's base state independently from temporary emotes. Anime maps moods to SVG base states, while its base-state controls can override that mapping for preview; emotes can be triggered manually or by configured mood, event, and need-drop triggers.
-
-## Layout
-
-- `src/hardware` — `HardwareHAL` (browser emulator now, ESP32 later)
-- `src/core` — needs, `MoodProvider` (`RulesMoodProvider` now; `LlmMoodProvider` stub for LMStudio)
-- `src/animation` — builds `FacePose` (idle life + emotes)
-- `src/render` — draws `FacePose` (Canvas 2D now)
-- `src/personality` — Dasai and anime personality packs, including anime SVG states
-- `src/games` — register a `MiniGame` to add another game
-- `src/emulator` — bezel, battery, IMU, debug lab
-
-Iterate the Mochi face in `src/personality/dasai/style.ts`. Lab-lock needs to change blink/gaze without firing emotes.
+- `src/core/contracts/` — Pure TypeScript interfaces and enums (`Emotion`, `Trigger`, `HardwareHAL`, `PetCartridge`, `EngineSnapshot`)
+- `src/core/models/` — Encapsulated domain classes (`StatVector`, `EmotionGraph`, `TriggerCatalog`)
+- `src/core/PetEngine.ts` — Main state machine, hardware edge detection, stat smoothing, and ladder transitions
+- `src/pets/<pet-name>/` — Self-contained pet cartridges bundling personality tuning, Canvas 2D renderer, and mini-games
+- `src/simulator/` — Browser-only `BrowserHal` and debug lab UI (not ported to ESP32)

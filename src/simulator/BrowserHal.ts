@@ -1,0 +1,182 @@
+import {
+  DISPLAY_HEIGHT,
+  DISPLAY_WIDTH,
+  type ButtonSample,
+  type HardwareHAL,
+  type ImuSample,
+  type TouchSample,
+} from "../core/contracts/HardwareHAL";
+
+export class BrowserHal implements HardwareHAL {
+  battery = 0.82;
+  charging = false;
+  noiseLevel = 0;
+  timeScale = 1;
+  accelX = 0;
+  accelY = 0;
+  accelZ = 1;
+  private scenarioTimer: number | null = null;
+
+  private readonly origin = performance.now();
+  private touch: TouchSample = { down: false, x: DISPLAY_WIDTH / 2, y: DISPLAY_HEIGHT / 2 };
+  private tiltX = 0;
+  private tiltY = 0;
+  private shakeUntil = 0;
+  private nudgeUntil = 0;
+  private pwrQueued = false;
+  private bootQueued = false;
+
+  now(): number {
+    return (performance.now() - this.origin) * this.timeScale;
+  }
+
+  getBattery(): number {
+    return this.battery;
+  }
+
+  isCharging(): boolean {
+    return this.charging;
+  }
+
+  getNoiseLevel(): number {
+    return this.noiseLevel;
+  }
+
+  pollTouch(): TouchSample {
+    return { ...this.touch };
+  }
+
+  pollImu(): ImuSample {
+    const t = this.now();
+    return {
+      tiltX: this.tiltX,
+      tiltY: this.tiltY,
+      accelX: this.accelX,
+      accelY: this.accelY,
+      accelZ: this.accelZ,
+      shaken: t < this.shakeUntil,
+      nudged: t < this.nudgeUntil,
+    };
+  }
+
+  pollButtons(): ButtonSample {
+    const sample = {
+      pwrPressed: this.pwrQueued,
+      bootPressed: this.bootQueued,
+    };
+    this.pwrQueued = false;
+    this.bootQueued = false;
+    return sample;
+  }
+
+  setTouch(down: boolean, x: number, y: number): void {
+    this.touch = {
+      down,
+      x: Math.max(0, Math.min(DISPLAY_WIDTH, x)),
+      y: Math.max(0, Math.min(DISPLAY_HEIGHT, y)),
+    };
+  }
+
+  setTilt(x: number, y: number): void {
+    this.tiltX = Math.max(-1, Math.min(1, x));
+    this.tiltY = Math.max(-1, Math.min(1, y));
+  }
+
+  shake(durationMs = 400): void {
+    this.shakeUntil = this.now() + durationMs;
+  }
+
+  nudge(durationMs = 250): void {
+    this.nudgeUntil = this.now() + durationMs;
+  }
+
+  pressPwr(): void {
+    this.pwrQueued = true;
+  }
+
+  pressBoot(): void {
+    this.bootQueued = true;
+  }
+
+  bindCanvasAndKeys(
+    canvas: HTMLCanvasElement,
+    pwrButton: HTMLButtonElement,
+    bootButton: HTMLButtonElement,
+  ): void {
+    const toLocal = (ev: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: Math.max(0, Math.min(DISPLAY_WIDTH, ((ev.clientX - rect.left) / rect.width) * DISPLAY_WIDTH)),
+        y: Math.max(0, Math.min(DISPLAY_HEIGHT, ((ev.clientY - rect.top) / rect.height) * DISPLAY_HEIGHT)),
+      };
+    };
+
+    canvas.addEventListener("pointerdown", (ev) => {
+      canvas.setPointerCapture(ev.pointerId);
+      const { x, y } = toLocal(ev);
+      this.setTouch(true, x, y);
+    });
+
+    canvas.addEventListener("pointermove", (ev) => {
+      if (!ev.buttons) return;
+      const { x, y } = toLocal(ev);
+      this.setTouch(true, x, y);
+    });
+
+    const release = (ev: PointerEvent) => {
+      const { x, y } = toLocal(ev);
+      this.setTouch(false, x, y);
+    };
+    canvas.addEventListener("pointerup", release);
+    canvas.addEventListener("pointercancel", release);
+
+    pwrButton.addEventListener("click", () => this.pressPwr());
+    bootButton.addEventListener("click", () => this.pressBoot());
+
+    window.addEventListener("keydown", (e) => {
+      if (e.repeat) return;
+      if (e.key === "p" || e.key === "P") this.pressPwr();
+      if (e.key === "b" || e.key === "B") this.pressBoot();
+      if (e.key === "s" || e.key === "S") this.shake();
+      if (e.key === "n" || e.key === "N") this.nudge();
+    });
+  }
+
+  private clearScenario(): void {
+    if (this.scenarioTimer !== null) {
+      window.clearTimeout(this.scenarioTimer);
+      this.scenarioTimer = null;
+    }
+    this.accelX = 0;
+    this.accelY = 0;
+    this.accelZ = 1;
+  }
+
+  /** Sustained lateral G-force for 1.4s ("holding on" during a turn, then recovering) */
+  simulateCarTurn(direction: -1 | 1 = 1): void {
+    this.clearScenario();
+    this.accelX = 1.15 * direction;
+    this.scenarioTimer = window.setTimeout(() => this.clearScenario(), 1400);
+  }
+
+  /** Sustained forward deceleration followed by an abrupt full stop crash */
+  simulateHardBrake(): void {
+    this.clearScenario();
+    this.accelY = -1.2;
+    this.scenarioTimer = window.setTimeout(() => {
+      // Abrupt stop creates high jerk -> triggers CRASH
+      this.accelY = 0.8;
+      this.scenarioTimer = window.setTimeout(() => this.clearScenario(), 120);
+    }, 850);
+  }
+
+  /** Free-fall (0g pulls orb against the front glass) followed by floor impact crash */
+  simulateDropAndCrash(): void {
+    this.clearScenario();
+    this.accelZ = 0.0; // Weightless free-fall toward glass
+    this.scenarioTimer = window.setTimeout(() => {
+      this.accelZ = 2.6; // Sudden floor impact spike -> triggers CRASH
+      this.scenarioTimer = window.setTimeout(() => this.clearScenario(), 140);
+    }, 750);
+  }
+}
