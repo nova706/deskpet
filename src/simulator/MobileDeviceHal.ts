@@ -20,12 +20,15 @@ export class MobileDeviceHal implements HardwareHAL {
     private nudgeUntil = 0;
 
     private noiseLevel = 0;
+    private micStream: MediaStream | null = null;
+    private micSource: MediaStreamAudioSourceNode | null = null;
     private audioCtx: AudioContext | null = null;
     private analyser: AnalyserNode | null = null;
     private micData: Uint8Array<ArrayBuffer> | null = null;
 
     private pwrQueued = false;
     private bootQueued = false;
+    private motionListening = false;
     sensorsActive = false;
 
     now(): number {
@@ -84,7 +87,7 @@ export class MobileDeviceHal implements HardwareHAL {
     }
 
     /** Must be called directly inside a user click/tap handler on iOS Safari */
-    async requestPermissions(): Promise<boolean> {
+    async requestPermissions(options: { enableMic?: boolean } = {}): Promise<boolean> {
         try {
             // 1. Request iOS Motion & Orientation permission
             const motionAny = DeviceMotionEvent as unknown as {
@@ -95,29 +98,67 @@ export class MobileDeviceHal implements HardwareHAL {
                 if (res !== "granted") return false;
             }
 
-            window.addEventListener("devicemotion", (ev) => this.handleMotion(ev));
-
-
-
-            // 2. Request Microphone permission for clap / loud noise detection
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-            this.audioCtx = new AudioContext();
-            const source = this.audioCtx.createMediaStreamSource(stream);
-            this.analyser = this.audioCtx.createAnalyser();
-            this.analyser.fftSize = 256;
-            this.micData = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
-            source.connect(this.analyser);
+            if (!this.motionListening) {
+                window.addEventListener("devicemotion", (ev) => this.handleMotion(ev));
+                this.motionListening = true;
+            }
 
             this.sensorsActive = true;
+
+            // 2. Optional Microphone permission for clap / loud noise detection
+            if (options.enableMic) {
+                await this.enableMicrophone();
+            }
+
             return true;
         } catch {
             return false;
         }
     }
 
+    /** Optionally enable microphone input for clap / loud noise detection. */
+    async enableMicrophone(): Promise<boolean> {
+        if (this.analyser) return true;
+        if (!navigator.mediaDevices?.getUserMedia) return false;
+
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+                video: false,
+            });
+            this.micStream = stream;
+            this.audioCtx = new AudioContext();
+            this.micSource = this.audioCtx.createMediaStreamSource(stream);
+            this.analyser = this.audioCtx.createAnalyser();
+            this.analyser.fftSize = 256;
+            this.micData = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
+            this.micSource.connect(this.analyser);
+            return true;
+        } catch {
+            this.disableMicrophone();
+            return false;
+        }
+    }
+
+    /** Release microphone stream and audio context so background media isn't interrupted. */
+    disableMicrophone(): void {
+        this.micSource?.disconnect();
+        this.micStream?.getTracks().forEach((track) => track.stop());
+        void this.audioCtx?.close().catch(() => {});
+        this.micSource = null;
+        this.micStream = null;
+        this.audioCtx = null;
+        this.analyser = null;
+        this.micData = null;
+        this.noiseLevel = 0;
+    }
+
     bindCanvas(canvas: HTMLCanvasElement, bootButton?: HTMLButtonElement): void {
         const toLocal = (ev: PointerEvent) => {
             const rect = canvas.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) {
+                return { x: DISPLAY_WIDTH / 2, y: DISPLAY_HEIGHT / 2 };
+            }
             return {
                 x: Math.max(0, Math.min(DISPLAY_WIDTH, ((ev.clientX - rect.left) / rect.width) * DISPLAY_WIDTH)),
                 y: Math.max(0, Math.min(DISPLAY_HEIGHT, ((ev.clientY - rect.top) / rect.height) * DISPLAY_HEIGHT)),
