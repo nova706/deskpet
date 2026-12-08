@@ -2,6 +2,7 @@ import type { ActivityId } from "../../../core/contracts/Activity";
 import type { EngineSnapshot } from "../../../core/contracts/EngineSnapshot";
 import type { HabitatController } from "../../../core/contracts/PetRenderer";
 import { HabitatLayout } from "../../../core/models/HabitatLayout";
+import type { Vec3 } from "../../../core/models/HabitatPhysics";
 import { OrbActivity } from "../activities/OrbActivityIds";
 import { AskToPlayRoutine } from "../activities/routines/AskToPlayRoutine";
 import { AtGlassRoutine } from "../activities/routines/AtGlassRoutine";
@@ -30,6 +31,7 @@ export class OrbActivityChoreographer {
     private readonly routines = new Map<ActivityId, OrbActivityRoutine>();
     private readonly fallbackRoutine = new IdleRoamRoutine();
     private lastActivity: ActivityId = OrbActivity.NONE;
+    private lastTarget: Vec3 = { x: 0, y: 0.1, z: 0.55 };
     private phase = 0;
 
     constructor(layout: HabitatLayout = new HabitatLayout()) {
@@ -62,6 +64,20 @@ export class OrbActivityChoreographer {
 
         this.phase += dtSec * (0.7 + 0.3 * vitality);
 
+        const trackedHabitat: HabitatController | undefined = habitat
+            ? {
+                setTarget: (target, speedMultiplier) => {
+                    this.lastTarget = {
+                        x: target.x ?? this.lastTarget.x,
+                        y: target.y ?? this.lastTarget.y,
+                        z: target.z ?? this.lastTarget.z,
+                    };
+                    habitat.setTarget(target, speedMultiplier);
+                },
+                setFreeFloating: (free) => habitat.setFreeFloating(free),
+            }
+            : undefined;
+
         const routine = this.routines.get(act) ?? this.fallbackRoutine;
         const ctx: RoutineContext = {
             dtSec,
@@ -70,7 +86,16 @@ export class OrbActivityChoreographer {
             snapshot,
             navigator,
             layout: this.layout,
-            habitat,
+            habitat: trackedHabitat,
+            isAtTarget: (threshold = 0.11) => {
+                const hab = snapshot.habitat;
+                const dist = Math.hypot(
+                    this.lastTarget.x - hab.x,
+                    this.lastTarget.y - hab.y,
+                    this.lastTarget.z - hab.z,
+                );
+                return dist <= threshold;
+            },
         };
 
         if (justStarted) {

@@ -5,15 +5,37 @@ import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 export class JammingRoutine implements OrbActivityRoutine {
     private activePoi: HabitatPoi | null = null;
     private particleTimer = 0.8;
+    private arrived = false;
+    private travelElapsed = 0;
 
     enter(ctx: RoutineContext): void {
         this.particleTimer = 0.8;
+        this.arrived = false;
+        this.travelElapsed = 0;
         ctx.navigator.setHopStyle("BOUNCE");
         this.activePoi = ctx.layout.pickRandom("JAM", this.activePoi?.id);
-        ctx.habitat?.setTarget(this.activePoi.position, 1.1);
+        ctx.habitat?.setTarget(this.activePoi.position, 1.15);
+        ctx.navigator.lookAt(this.activePoi.position.x * 0.8, this.activePoi.position.y * 0.4);
     }
 
     update(ctx: RoutineContext): ActivityChoreography {
+        if (!this.arrived) {
+            this.travelElapsed += ctx.dtSec;
+            if (ctx.isAtTarget(0.14) || this.travelElapsed > 2.4) {
+                this.arrived = true;
+            } else {
+                // Eagerly bopping toward the jam spot
+                return {
+                    bounceY: 0,
+                    roll: Math.sin(ctx.phase * 4.0) * 0.07,
+                    breathScale: 0,
+                    squash: 0,
+                    eyeOverride: "HAPPY_POP",
+                    particleToSpawn: null,
+                };
+            }
+        }
+
         ctx.navigator.lookAt(
             Math.sin(ctx.phase * 3.6) * 0.35,
             -Math.abs(Math.sin(ctx.phase * 7.2)) * 0.18,

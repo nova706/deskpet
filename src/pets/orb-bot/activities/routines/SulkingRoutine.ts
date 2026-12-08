@@ -5,20 +5,34 @@ import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 export class SulkingRoutine implements OrbActivityRoutine {
     private activePoi: HabitatPoi | null = null;
     private sulkSide = 1;
+    private tuckedIn = false;
+    private travelElapsed = 0;
 
     enter(ctx: RoutineContext): void {
+        this.tuckedIn = false;
+        this.travelElapsed = 0;
         ctx.navigator.setHopStyle("NONE");
         this.activePoi = ctx.layout.pickRandom("SULK", this.activePoi?.id);
         this.sulkSide = this.activePoi.position.x < 0 ? -1 : 1;
-        ctx.habitat?.setTarget(this.activePoi.position, 0.5);
-        const look = this.activePoi.lookAt ?? { yaw: this.sulkSide * 1.25, pitch: 0.35 };
-        ctx.navigator.lookAt(look.yaw, look.pitch);
+        ctx.habitat?.setTarget(this.activePoi.position, 0.52);
+        ctx.navigator.lookAt(this.sulkSide * 0.5, 0.25);
     }
 
     update(ctx: RoutineContext): ActivityChoreography {
+        if (!this.tuckedIn) {
+            this.travelElapsed += ctx.dtSec;
+            if (ctx.isAtTarget(0.14) || this.travelElapsed > 3.2) {
+                this.tuckedIn = true;
+                const look = this.activePoi?.lookAt ?? { yaw: this.sulkSide * 1.25, pitch: 0.35 };
+                ctx.navigator.lookAt(look.yaw, look.pitch);
+            }
+        }
+
         return {
             bounceY: 0,
-            roll: this.sulkSide * 0.08 + Math.sin(ctx.phase * 1.1) * 0.02,
+            roll: this.tuckedIn
+                ? this.sulkSide * 0.08 + Math.sin(ctx.phase * 1.1) * 0.02
+                : this.sulkSide * 0.04,
             breathScale: 0,
             squash: 0,
             eyeOverride: null,

@@ -12,6 +12,7 @@ export interface RoutineContext {
     readonly navigator: OrbNavigator3D;
     readonly layout: HabitatLayout;
     readonly habitat?: HabitatController;
+    isAtTarget: (threshold?: number) => boolean;
 }
 
 export interface OrbActivityRoutine {
