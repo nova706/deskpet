@@ -6,6 +6,7 @@ import { BrowserHal } from "./simulator/BrowserHal";
 import { DevLabPanel } from "./simulator/DevLabPanel";
 import { MobileDeviceHal } from "./simulator/MobileDeviceHal";
 import { registerSW } from "virtual:pwa-register";
+import { WakeLockManager } from "./simulator/WakeLockManager";
 
 if ("serviceWorker" in navigator) {
     let refreshing = false;
@@ -102,8 +103,12 @@ if (isDevMode) {
       Wake with mic (may pause music)
     </button>
   `;
+    const wakeLock = new WakeLockManager();
+    wakeLock.bindVisibilityReacquire();
+
     const wake = async (enableMic: boolean) => {
         await mobileHal.requestPermissions({ enableMic });
+        await wakeLock.enable();
         overlay.remove();
     };
     overlay.querySelector(".sensor-wake-btn")!.addEventListener("click", () => wake(false));
