@@ -82,8 +82,6 @@ export class InvestigatingBehavior implements ActivityBehavior {
     shouldInterrupt(trigger: Trigger): boolean {
         return (
             trigger === Trigger.PET ||
-            trigger === Trigger.FEED ||
-            trigger === Trigger.GIFT ||
             trigger === Trigger.SHAKE ||
             trigger === Trigger.CRASH ||
             trigger === Trigger.LOUD_NOISE
