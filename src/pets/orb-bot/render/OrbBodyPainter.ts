@@ -3,13 +3,14 @@ export interface OrbTransform {
     yaw: number;           // Continuous horizontal rotation in radians
     pitch: number;         // Vertical tilt in radians
     roll: number;          // Z-axis roll in radians
+    spinAngle?: number;    // 360° spin angle in radians
     spinAxisAngle: number; // Direction of 360° spin axis (0 = horizontal, PI/2 = vertical, etc.)
     accentColor: string;
 }
 
 export class OrbBodyPainter {
     draw(ctx: CanvasRenderingContext2D, transform: OrbTransform): void {
-        const { radius, yaw, pitch, roll, spinAxisAngle, accentColor } = transform;
+        const { radius, yaw, pitch, roll, spinAngle = 0, spinAxisAngle, accentColor } = transform;
 
         ctx.save();
         ctx.rotate(roll);
@@ -43,26 +44,47 @@ export class OrbBodyPainter {
         ctx.arc(0, 0, radius - 1, 0, Math.PI * 2);
         ctx.clip();
 
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.01)";
+        ctx.lineWidth = 1;
 
-        // Rotate seam grid to match the diagonal spin plane
+        // Rotate seam grid only during active spin; otherwise keep screen-aligned (yaw, pitch)
         ctx.save();
-        ctx.rotate(spinAxisAngle);
+        if (spinAngle !== 0) {
+            ctx.rotate(spinAxisAngle);
+        }
 
-        // Equator latitude line shifts with pitch
-        const eqY = Math.sin(pitch) * radius * 0.85;
-        const eqRy = Math.max(2, Math.abs(Math.sin(pitch)) * radius * 0.45);
+        const seamYaw = yaw + spinAngle;
+
+        // Equator latitude line shifts with pitch (front hemisphere arc only)
+        const eqRy = Math.abs(Math.sin(pitch)) * radius;
+        const eqFrontOnBottom = Math.sin(pitch) * Math.cos(pitch) >= 0;
         ctx.beginPath();
-        ctx.ellipse(0, eqY, radius, eqRy, 0, 0, Math.PI * 2);
+        ctx.ellipse(
+            0,
+            0,
+            radius,
+            eqRy,
+            0,
+            eqFrontOnBottom ? 0 : Math.PI,
+            eqFrontOnBottom ? Math.PI : Math.PI * 2,
+        );
         ctx.stroke();
 
-        // Two orthogonal longitude meridians rotating continuously with yaw
+        // Two orthogonal longitude meridians rotating continuously with yaw (front hemisphere arc only)
         for (const offset of [0, Math.PI / 2]) {
-            const a = yaw + offset;
-            const rx = Math.max(2, Math.abs(Math.sin(a)) * radius);
+            const a = seamYaw + offset;
+            const rx = Math.abs(Math.sin(a)) * radius;
+            const frontOnRight = Math.sin(2 * a) >= 0;
             ctx.beginPath();
-            ctx.ellipse(0, 0, rx, radius, 0, 0, Math.PI * 2);
+            ctx.ellipse(
+                0,
+                0,
+                rx,
+                radius,
+                0,
+                frontOnRight ? -Math.PI / 2 : Math.PI / 2,
+                frontOnRight ? Math.PI / 2 : (Math.PI * 3) / 2,
+            );
             ctx.stroke();
         }
 

@@ -21,6 +21,7 @@ export interface OrbKinematics {
     offsetY: number;
     yawSpin: number;
     pitchSpin: number;
+    spinAngle: number;
     spinAxisAngle: number;
     roll: number;
     scaleX: number;
@@ -38,10 +39,19 @@ export class OrbEmoteDirector {
     private activeEmote: OrbEmoteType | null = null;
     private emoteRemaining = 0;
 
-    private spinTimer = 0;
-    private spinDuration = 0.68;
+    private isSpinning = false;
+    private spinAngle = 0;
+    private spinVelocity = 0;
+    private spinStiffness = 46;
+    private spinDamping = 10.1;
     private spinAxisAngle = 0;
-    private spinJumpImpulse = 22;
+    private targetSpinAxisAngle = 0;
+    private spinOffsetX = 0;
+    private spinOffsetY = 0;
+    private spinOffsetVx = 0;
+    private spinOffsetVy = 0;
+    private residualYaw = 0;
+    private residualPitch = 0;
 
     private nodTimer = 0;
     private nodDuration = 0.95;
@@ -103,13 +113,65 @@ export class OrbEmoteDirector {
             }
         }
 
-        // 3. Decay active timers
+        // 3. Decay active timers & step spin spring-damper physics
         const kinematicStep = dtSec * (0.65 + 0.35 * vitality);
         this.squash = Math.max(0, this.squash - kinematicStep * 4.2);
-        this.spinTimer = Math.max(0, this.spinTimer - kinematicStep);
         this.dizzyTimer = Math.max(0, this.dizzyTimer - kinematicStep);
         this.nodTimer = Math.max(0, this.nodTimer - kinematicStep);
         this.shakeNoTimer = Math.max(0, this.shakeNoTimer - kinematicStep);
+
+        if (this.isSpinning || this.spinOffsetX !== 0 || this.spinOffsetY !== 0 || this.spinOffsetVx !== 0 || this.spinOffsetVy !== 0) {
+            const subSteps = Math.max(1, Math.ceil(kinematicStep / 0.016));
+            const h = kinematicStep / subSteps;
+
+            for (let i = 0; i < subSteps; i++) {
+                if (this.isSpinning) {
+                    const spinAcc =
+                        this.spinStiffness * (Math.PI * 2 - this.spinAngle) -
+                        this.spinDamping * this.spinVelocity;
+                    this.spinVelocity += spinAcc * h;
+                    this.spinAngle += this.spinVelocity * h;
+                }
+
+                const oxAcc = -44 * this.spinOffsetX - 9.8 * this.spinOffsetVx;
+                const oyAcc = -44 * this.spinOffsetY - 9.8 * this.spinOffsetVy;
+                this.spinOffsetVx += oxAcc * h;
+                this.spinOffsetVy += oyAcc * h;
+                this.spinOffsetX += this.spinOffsetVx * h;
+                this.spinOffsetY += this.spinOffsetVy * h;
+            }
+
+            if (this.isSpinning) {
+                const axisDiff = Math.atan2(
+                    Math.sin(this.targetSpinAxisAngle - this.spinAxisAngle),
+                    Math.cos(this.targetSpinAxisAngle - this.spinAxisAngle),
+                );
+                this.spinAxisAngle += axisDiff * (1 - Math.exp(-dtSec * 12));
+
+                if (
+                    Math.abs(this.spinAngle - Math.PI * 2) < 0.002 &&
+                    Math.abs(this.spinVelocity) < 0.02
+                ) {
+                    this.isSpinning = false;
+                    this.spinAngle = 0;
+                    this.spinVelocity = 0;
+                }
+            }
+
+            if (
+                Math.hypot(this.spinOffsetX, this.spinOffsetY) < 0.05 &&
+                Math.hypot(this.spinOffsetVx, this.spinOffsetVy) < 0.2
+            ) {
+                this.spinOffsetX = 0;
+                this.spinOffsetY = 0;
+                this.spinOffsetVx = 0;
+                this.spinOffsetVy = 0;
+            }
+        }
+
+        const residualDecay = Math.exp(-dtSec * 10);
+        this.residualYaw = Math.abs(this.residualYaw) < 0.0005 ? 0 : this.residualYaw * residualDecay;
+        this.residualPitch = Math.abs(this.residualPitch) < 0.0005 ? 0 : this.residualPitch * residualDecay;
 
         if (this.emoteRemaining > 0) {
             this.emoteRemaining = Math.max(0, this.emoteRemaining - dtSec);
@@ -125,34 +187,26 @@ export class OrbEmoteDirector {
         } = this.computeStateMotion(snapshot.emotion, vitality);
 
         // 5. Overlay Emote Kinematics
-        let yawSpin = 0;
-        let pitchSpin = 0;
+        let yawSpin = this.residualYaw;
+        let pitchSpin = this.residualPitch;
         let emoteRoll = 0;
-        let emoteJumpX = 0;
-        let emoteJumpY = 0;
+        let emoteJumpX = this.spinOffsetX;
+        let emoteJumpY = this.spinOffsetY;
 
         if (this.nodTimer > 0) {
             const p = 1 - this.nodTimer / this.nodDuration;
             const envelope = Math.sin(p * Math.PI);
-            pitchSpin = Math.sin(p * Math.PI * 6) * 0.42 * envelope;
-            emoteJumpY = -Math.abs(Math.sin(p * Math.PI * 3)) * (16 * vitality);
+            pitchSpin += Math.sin(p * Math.PI * 6) * 0.42 * envelope;
+            emoteJumpY -= Math.abs(Math.sin(p * Math.PI * 3)) * (16 * vitality);
         } else if (this.shakeNoTimer > 0) {
             const p = 1 - this.shakeNoTimer / this.shakeNoDuration;
             const envelope = Math.sin(p * Math.PI);
-            yawSpin = Math.sin(p * Math.PI * 2 * this.shakeNoCycles) * 0.52 * envelope;
+            yawSpin += Math.sin(p * Math.PI * 2 * this.shakeNoCycles) * 0.52 * envelope;
             if (this.activeEmote === "DEFEATED") {
-                pitchSpin = 0.24 * envelope;
+                pitchSpin += 0.24 * envelope;
             }
-        } else if (this.spinTimer > 0) {
-            const p = 1 - this.spinTimer / this.spinDuration;
-            const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-            yawSpin = eased * Math.PI * 2;
-
-            const arc = Math.sin(p * Math.PI) * (this.spinJumpImpulse * vitality);
-            emoteJumpX = Math.cos(this.spinAxisAngle) * arc * 0.45;
-            emoteJumpY = Math.sin(this.spinAxisAngle) * arc * 0.45 - Math.sin(p * Math.PI) * 12;
         } else if (this.dizzyTimer > 0) {
-            yawSpin = Math.sin(this.dizzyTimer * 18) * 0.9 * this.dizzyTimer;
+            yawSpin += Math.sin(this.dizzyTimer * 18) * 0.9 * this.dizzyTimer;
             emoteRoll = Math.sin(this.dizzyTimer * 26) * 0.2 * this.dizzyTimer;
         }
 
@@ -190,7 +244,8 @@ export class OrbEmoteDirector {
             offsetY: offsetY + emoteJumpY,
             yawSpin,
             pitchSpin,
-            spinAxisAngle: this.spinTimer > 0 ? this.spinAxisAngle : 0,
+            spinAngle: this.isSpinning ? this.spinAngle : 0,
+            spinAxisAngle: this.isSpinning ? this.spinAxisAngle : 0,
             roll: stateRoll + emoteRoll,
             scaleX,
             scaleY,
@@ -213,23 +268,49 @@ export class OrbEmoteDirector {
         }
     }
 
-    private startSwipeOrRandomSpin(payload: TriggerPayload | null, durationSec = 0.65): void {
+    private startSwipeOrRandomSpin(payload: TriggerPayload | null): void {
+        let nextAxis: number;
+        let intensity: number;
+
         if (payload && (payload.dirX !== undefined || payload.dirY !== undefined)) {
             const dx = payload.dirX ?? 0;
             const dy = payload.dirY ?? 0;
-            this.spinAxisAngle = Math.atan2(dy, dx);
-            const intensity = payload.intensity ?? 0.6;
-            this.spinJumpImpulse = 16 + intensity * 18;
-            this.spinDuration = Math.max(0.45, durationSec - intensity * 0.15);
+            nextAxis = Math.atan2(dy, dx);
+            intensity = payload.intensity ?? 0.6;
         } else {
             const all: SpinKind[] = ["YAW_LEFT", "YAW_RIGHT", "PITCH_UP", "PITCH_DOWN"];
             const pick = all[Math.floor(Math.random() * all.length)];
-            this.spinAxisAngle =
+            nextAxis =
                 pick === "YAW_LEFT" ? 0 : pick === "YAW_RIGHT" ? Math.PI : pick === "PITCH_DOWN" ? Math.PI / 2 : -Math.PI / 2;
-            this.spinJumpImpulse = 20;
-            this.spinDuration = durationSec;
+            intensity = 0.55;
         }
-        this.spinTimer = this.spinDuration;
+
+        const omega = 6.2 + intensity * 1.0;
+        const zeta = 0.74;
+        this.spinStiffness = omega * omega;
+        this.spinDamping = 2 * zeta * omega;
+
+        const initialVel = 17 + intensity * 7;
+
+        if (this.isSpinning && this.spinAngle < Math.PI * 1.35) {
+            this.targetSpinAxisAngle = nextAxis;
+            this.spinVelocity = Math.max(this.spinVelocity, initialVel * 0.85);
+        } else {
+            if (this.isSpinning) {
+                const residual = this.spinAngle - Math.PI * 2;
+                this.residualYaw += residual * Math.cos(this.spinAxisAngle);
+                this.residualPitch += residual * Math.sin(this.spinAxisAngle);
+            }
+            this.spinAngle = 0;
+            this.spinVelocity = initialVel;
+            this.spinAxisAngle = nextAxis;
+            this.targetSpinAxisAngle = nextAxis;
+            this.isSpinning = true;
+        }
+
+        const impulse = 105 + intensity * 100;
+        this.spinOffsetVx += Math.cos(nextAxis) * impulse * 0.72;
+        this.spinOffsetVy += Math.sin(nextAxis) * impulse * 0.72 - 110;
     }
 
     private computeStateMotion(
@@ -339,17 +420,17 @@ export class OrbEmoteDirector {
                 this.shakeNoTimer = 0.75;
                 break;
             case Trigger.PLAY:
-                this.setEyeEmote("HAPPY_POP", 0.95);
-                this.startSwipeOrRandomSpin(payload, 0.62);
+                this.setEyeEmote("HAPPY_POP", 1.05);
+                this.startSwipeOrRandomSpin(payload);
                 break;
             case Trigger.GIFT:
             case Trigger.PRAISE:
                 this.setEyeEmote("HAPPY_POP", 1.1);
-                this.startSwipeOrRandomSpin(null, 0.68);
+                this.startSwipeOrRandomSpin(null);
                 break;
             case Trigger.CHARGE_START:
                 this.setEyeEmote("HAPPY_POP", 1.15);
-                this.startSwipeOrRandomSpin(null, 0.65);
+                this.startSwipeOrRandomSpin(null);
                 this.spawnParticle("⚡", "#8cff9a");
                 break;
             case Trigger.PET:

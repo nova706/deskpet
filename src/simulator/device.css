@@ -120,28 +120,56 @@ body {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 10px;
     color: var(--ink);
-    border: 0;
-    cursor: pointer;
     font-family: inherit;
     z-index: 10;
 }
 
-.sensor-overlay strong {
+.sensor-wake-btn {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: transparent;
+    color: inherit;
+    border: 0;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.sensor-wake-btn strong {
     font-size: 1.05rem;
     color: #68e8ff;
     letter-spacing: 0.04em;
 }
 
-.sensor-overlay span {
+.sensor-wake-btn span {
     font-size: 0.8rem;
     color: var(--muted);
 }
 
+.sensor-mic-btn {
+    margin-bottom: 24px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-family: inherit;
+    cursor: pointer;
+}
+
 /* Pure Standalone Device Mode (Phones & ?phone=1) */
+html:has(body.phone-mode) {
+    background: #06070a;
+}
+
 body.phone-mode {
-    background: #000;
+    background: #06070a;
     height: 100dvh;
     overflow: hidden;
     display: flex;
@@ -160,7 +188,8 @@ body.phone-mode #app {
 
 body.phone-mode .top,
 body.phone-mode #lab,
-body.phone-mode .hint {
+body.phone-mode .hint,
+body.phone-mode .side-btn {
     display: none !important;
 }
 
@@ -173,23 +202,28 @@ body.phone-mode .layout {
 }
 
 body.phone-mode .device {
-    gap: 4px;
+    gap: 0;
 }
 
 body.phone-mode .bezel {
-    padding: 8px;
-    border-radius: 24px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
 }
 
 body.phone-mode .sensor-overlay {
-    inset: 8px;
+    inset: 0;
+    border-radius: 0;
 }
 
 body.phone-mode #screen {
-    /* Scale as large as possible while preserving exact 368:448 aspect ratio */
-    width: min(86vw, calc(94dvh * 368 / 448));
+    /* Scale as large as possible within the viewport with no bezel or side buttons */
+    width: min(100vw, calc(100dvh * 368 / 448));
     height: auto;
     aspect-ratio: 368 / 448;
+    border-radius: 0;
+    background: #06070a;
 }
 
 /* Lab Panel Styles (Desktop Emulator) */

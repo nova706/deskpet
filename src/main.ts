@@ -10,24 +10,30 @@ const canvas = document.querySelector<HTMLCanvasElement>("#screen")!;
 const ctx = canvas.getContext("2d");
 if (!ctx) throw new Error("Canvas 2D context unavailable");
 
-function syncCanvasResolution(): number {
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    const targetW = Math.round(DISPLAY_WIDTH * dpr);
-    const targetH = Math.round(DISPLAY_HEIGHT * dpr);
+interface CanvasScale {
+    scaleX: number;
+    scaleY: number;
+}
+
+function syncCanvasResolution(): CanvasScale {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const cssW = rect.width > 0 ? rect.width : DISPLAY_WIDTH;
+    const cssH = rect.height > 0 ? rect.height : DISPLAY_HEIGHT;
+    const targetW = Math.max(1, Math.round(cssW * dpr));
+    const targetH = Math.max(1, Math.round(cssH * dpr));
     if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
         canvas.height = targetH;
     }
-    return dpr;
+    return {
+        scaleX: targetW / DISPLAY_WIDTH,
+        scaleY: targetH / DISPLAY_HEIGHT,
+    };
 }
 
-syncCanvasResolution();
 window.addEventListener("resize", syncCanvasResolution);
-
-const pwrBtn = document.querySelector<HTMLButtonElement>("#btn-pwr")!;
-const bootBtn = document.querySelector<HTMLButtonElement>("#btn-boot")!;
-const labRoot = document.querySelector<HTMLElement>("#lab")!;
-const bezel = document.querySelector<HTMLElement>(".bezel")!;
+window.visualViewport?.addEventListener("resize", syncCanvasResolution);
 
 const cartridge = new OrbBotCartridge();
 const engine = new PetEngine(cartridge.tuning, cartridge.createGames());
@@ -40,6 +46,10 @@ let lab: DevLabPanel | null = null;
 let timeScale = 1;
 
 if (isDevMode) {
+    const pwrBtn = document.querySelector<HTMLButtonElement>("#btn-pwr")!;
+    const bootBtn = document.querySelector<HTMLButtonElement>("#btn-boot")!;
+    const labRoot = document.querySelector<HTMLElement>("#lab")!;
+
     const browserHal = new BrowserHal();
     browserHal.bindCanvasAndKeys(canvas, pwrBtn, bootBtn);
     activeHal = browserHal;
@@ -47,23 +57,32 @@ if (isDevMode) {
 } else {
     document.body.classList.add("phone-mode");
 
+    const bezel = document.querySelector<HTMLElement>(".bezel")!;
     const mobileHal = new MobileDeviceHal();
-    mobileHal.bindCanvas(canvas, bootBtn);
+    mobileHal.bindCanvas(canvas);
     activeHal = mobileHal;
 
-    const overlay = document.createElement("button");
-    overlay.type = "button";
+    const overlay = document.createElement("div");
     overlay.className = "sensor-overlay";
     overlay.innerHTML = `
-    <strong>TAP TO WAKE</strong>
-    <span>Enables motion &amp; sound sensors</span>
+    <button type="button" class="sensor-wake-btn">
+      <strong>TAP TO WAKE</strong>
+      <span>Enables motion sensors</span>
+    </button>
+    <button type="button" class="sensor-mic-btn">
+      Wake with mic (may pause music)
+    </button>
   `;
-    overlay.addEventListener("click", async () => {
-        await mobileHal.requestPermissions();
+    const wake = async (enableMic: boolean) => {
+        await mobileHal.requestPermissions({ enableMic });
         overlay.remove();
-    });
+    };
+    overlay.querySelector(".sensor-wake-btn")!.addEventListener("click", () => wake(false));
+    overlay.querySelector(".sensor-mic-btn")!.addEventListener("click", () => wake(true));
     bezel.appendChild(overlay);
 }
+
+syncCanvasResolution();
 
 let lastWall = performance.now();
 
@@ -78,9 +97,9 @@ function frame(wall: number): void {
     const scaledDtMs = realDtMs * timeScale;
     const snapshot = engine.tick(scaledDtMs, activeHal);
 
-    const dpr = syncCanvasResolution();
+    const { scaleX, scaleY } = syncCanvasResolution();
     ctx!.save();
-    ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx!.setTransform(scaleX, 0, 0, scaleY, 0, 0);
     renderer.update(scaledDtMs / 1000, snapshot);
     renderer.render(ctx!, DISPLAY_WIDTH, DISPLAY_HEIGHT, snapshot);
     ctx!.restore();

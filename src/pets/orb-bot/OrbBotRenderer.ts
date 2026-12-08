@@ -23,6 +23,7 @@ export class OrbBotRenderer implements PetRenderer {
         offsetY: 0,
         yawSpin: 0,
         pitchSpin: 0,
+        spinAngle: 0,
         spinAxisAngle: 0,
         roll: 0,
         scaleX: 1,
@@ -181,11 +182,14 @@ export class OrbBotRenderer implements PetRenderer {
         ctx.translate(cx, cy);
         ctx.scale(emoteScaleX * wallScaleX, emoteScaleY * wallScaleY);
 
+        const spinAngle = this.kinematics.spinAngle * (1 - this.gameBlend);
+
         this.bodyPainter.draw(ctx, {
             radius: baseRadius,
             yaw,
             pitch,
             roll: totalRoll,
+            spinAngle,
             spinAxisAngle: this.kinematics.spinAxisAngle,
             accentColor: rimAccent,
         });
@@ -210,6 +214,7 @@ export class OrbBotRenderer implements PetRenderer {
             pitch,
             this.kinematics.spinAxisAngle,
             this.blinkAmount,
+            spinAngle,
         );
         ctx.restore();
 
@@ -228,15 +233,11 @@ export class OrbBotRenderer implements PetRenderer {
     private drawHud(
         ctx: CanvasRenderingContext2D,
         width: number,
-        height: number,
+        _height: number,
         snapshot: EngineSnapshot,
     ): void {
-        ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
-        ctx.font = "12px monospace";
-        ctx.textAlign = "center";
-        ctx.fillText(snapshot.emotion, width / 2, height - 18);
-
         if (snapshot.lowBattery || snapshot.charging) {
+            ctx.font = "12px monospace";
             ctx.textAlign = "right";
             ctx.fillStyle = snapshot.charging ? "#8cff9a" : "#ff5c5c";
             const pct = Math.round(snapshot.battery * 100);
