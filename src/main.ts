@@ -17,7 +17,7 @@ if ("serviceWorker" in navigator) {
     });
 }
 
-const updateSW = registerSW({
+registerSW({
     immediate: true,
     onRegisteredSW(_swUrl, registration) {
         if (!registration) return;
