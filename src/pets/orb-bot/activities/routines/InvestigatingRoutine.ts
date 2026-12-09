@@ -1,5 +1,5 @@
 import { Emotion } from "../../../../core/contracts/Emotion";
-import type { HabitatPoi } from "../../../../core/models/HabitatLayout";
+import { screenTapToInteriorPoint, type HabitatPoi } from "../../../../core/models/HabitatLayout";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbEmoteType } from "../../render/OrbPoseCatalog";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
@@ -21,10 +21,7 @@ export class InvestigatingRoutine implements OrbActivityRoutine {
         if (requestedPoi) {
             this.activePoi = requestedPoi;
             ctx.habitat?.setTarget(requestedPoi.position, moveSpeed);
-            const look = requestedPoi.lookAt ?? {
-                yaw: requestedPoi.position.x * 1.1,
-                pitch: requestedPoi.position.y * 0.5,
-            };
+            const look = requestedPoi.lookAt ?? this.computeWallFacingGaze(requestedPoi.position.x, requestedPoi.position.y, requestedPoi.position.z);
             ctx.navigator.lookAt(look.yaw, look.pitch);
         } else if (
             isSingleSpot &&
@@ -32,10 +29,15 @@ export class InvestigatingRoutine implements OrbActivityRoutine {
             ctx.snapshot.activity.focusY !== undefined
         ) {
             this.activePoi = null;
-            const fx = ctx.snapshot.activity.focusX * 0.8;
-            const fy = ctx.snapshot.activity.focusY * 0.75;
-            ctx.habitat?.setTarget({ x: fx, y: fy, z: 0.68 }, moveSpeed);
-            ctx.navigator.lookAt(fx * 0.85, fy * 0.45);
+            const camX = ctx.snapshot.triggerPayload?.cameraX ?? ctx.snapshot.habitat.cameraX;
+            const target = screenTapToInteriorPoint(
+                ctx.snapshot.activity.focusX,
+                ctx.snapshot.activity.focusY,
+                camX,
+            );
+            ctx.habitat?.setTarget(target, moveSpeed);
+            const look = this.computeWallFacingGaze(target.x, target.y, target.z);
+            ctx.navigator.lookAt(look.yaw, look.pitch);
         } else {
             this.pickRandomPoi(ctx, moveSpeed, nextDwellSec);
         }
@@ -94,11 +96,27 @@ export class InvestigatingRoutine implements OrbActivityRoutine {
         this.waypointTimer = dwellSec;
         this.activePoi = ctx.layout.pickRandom("INVESTIGATE", this.activePoi?.id);
         ctx.habitat?.setTarget(this.activePoi.position, moveSpeed);
-        const look = this.activePoi.lookAt ?? {
-            yaw: this.activePoi.position.x * 1.1,
-            pitch: this.activePoi.position.y * 0.5,
-        };
+        const look = this.activePoi.lookAt ?? this.computeWallFacingGaze(
+            this.activePoi.position.x,
+            this.activePoi.position.y,
+            this.activePoi.position.z,
+        );
         ctx.navigator.lookAt(look.yaw, look.pitch);
+    }
+
+    /** Turns the orb's gaze inward toward the back/side walls rather than facing the glass */
+    private computeWallFacingGaze(
+        targetX: number,
+        targetY: number,
+        targetZ: number,
+    ): { yaw: number; pitch: number } {
+        const sign = targetX >= 0 ? 1 : -1;
+        // Deeper Z (closer to back wall) turns further away from camera (~2.1 rad); side walls turn ~1.5 rad
+        const depthTurn = targetZ < 0.35 ? 2.1 : 1.55;
+        return {
+            yaw: sign * depthTurn,
+            pitch: Math.max(-0.45, Math.min(0.45, targetY * 0.45)),
+        };
     }
 
     private resolvePacing(ctx: RoutineContext) {

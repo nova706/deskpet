@@ -16,6 +16,7 @@ export enum Trigger {
 }
 
 export interface TriggerPayload {
+    readonly cameraX?: number;
     dirX?: number;
     dirY?: number;
     dirZ?: number; // +1 = front glass crash, -1 = back wall crash

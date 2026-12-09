@@ -11,7 +11,8 @@ export class AtGlassRoutine implements OrbActivityRoutine {
         ctx.navigator.setHopStyle("BOUNCE");
         const fx = ctx.snapshot.activity.focusX ?? 0;
         const fy = ctx.snapshot.activity.focusY ?? 0;
-        ctx.habitat?.setTarget({ x: fx * 0.78, y: fy * 0.72, z: 0.94 }, 1.3);
+        const worldX = ctx.snapshot.habitat.cameraX + fx * 0.78;
+        ctx.habitat?.setTarget({ x: worldX, y: fy * 0.72, z: 0.94 }, 1.3);
         ctx.navigator.lookAt(fx * 0.35, fy * 0.25);
     }
 

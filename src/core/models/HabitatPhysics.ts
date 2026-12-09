@@ -1,4 +1,5 @@
 import type { HabitatSnapshot } from "../contracts/EngineSnapshot";
+import { ROOM_HALF_WIDTH } from "./HabitatLayout";
 
 export interface Vec3 {
     x: number;
@@ -46,7 +47,8 @@ export class HabitatPhysics {
 
     public setTarget(target: Partial<Vec3>, speedMultiplier = 1.0): void {
         const m = this.config.wallMargin;
-        if (target.x !== undefined) this.target.x = this.clamp(target.x, -1 + m, 1 - m);
+        const maxX = ROOM_HALF_WIDTH - m;
+        if (target.x !== undefined) this.target.x = this.clamp(target.x, -maxX, maxX);
         if (target.y !== undefined) this.target.y = this.clamp(target.y, -1 + m, 1 - m);
         if (target.z !== undefined) this.target.z = this.clamp(target.z, m, 1 - m * 0.4);
         this.speedMultiplier = speedMultiplier;
@@ -124,8 +126,8 @@ export class HabitatPhysics {
 
         this.resolveWallCollisions(step);
 
-        // z = 0 (back wall) -> scale 0.42; z = 1 (front glass) -> scale 1.18
-        const depthScale = 0.42 + this.position.z * 0.76;
+        // z = 0 (back wall) -> scale 0.36; z = 1 (front glass) -> scale 1.00
+        const depthScale = 0.36 + this.position.z * 0.64;
         const depthFog = 1.0 - this.position.z;
 
         const squashX = 1 - this.wallSquishX + this.wallSquishY * 0.55 + this.glassSquish;
@@ -135,6 +137,7 @@ export class HabitatPhysics {
         const isBracing = this.lastImpulseMagnitude > 0.55 || speed > 2.2;
 
         return {
+            cameraX: 0,
             x: this.position.x,
             y: this.position.y,
             z: this.position.z,
@@ -152,6 +155,7 @@ export class HabitatPhysics {
 
     private resolveWallCollisions(step: number): void {
         const m = this.config.wallMargin;
+        const maxX = ROOM_HALF_WIDTH - m;
         const bounce = this.config.wallRestitution;
         const decay = Math.exp(-step * 14);
 
@@ -159,13 +163,13 @@ export class HabitatPhysics {
         this.wallSquishY *= decay;
         this.glassSquish *= decay;
 
-        if (this.position.x < -1 + m) {
+        if (this.position.x < -maxX) {
             this.wallSquishX = Math.min(0.22, Math.abs(this.velocity.x) * 0.08);
-            this.position.x = -1 + m;
+            this.position.x = -maxX;
             this.velocity.x = Math.abs(this.velocity.x) * bounce;
-        } else if (this.position.x > 1 - m) {
+        } else if (this.position.x > maxX) {
             this.wallSquishX = Math.min(0.22, Math.abs(this.velocity.x) * 0.08);
-            this.position.x = 1 - m;
+            this.position.x = maxX;
             this.velocity.x = -Math.abs(this.velocity.x) * bounce;
         }
 

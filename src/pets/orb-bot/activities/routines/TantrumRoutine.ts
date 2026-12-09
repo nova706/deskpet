@@ -1,3 +1,4 @@
+import { ROOM_HALF_WIDTH } from "../../../../core/models/HabitatLayout";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 
@@ -38,8 +39,8 @@ export class TantrumRoutine implements OrbActivityRoutine {
 
     private stompToNewSpot(ctx: RoutineContext): void {
         this.waypointTimer = 0.75 + Math.random() * 0.45;
-        const tx = (Math.random() * 2 - 1) * 0.82;
+        const tx = (Math.random() * 2 - 1) * (ROOM_HALF_WIDTH * 0.82);
         ctx.habitat?.setTarget({ x: tx, y: 0.82, z: 0.3 + Math.random() * 0.45 }, 1.85);
-        ctx.navigator.lookAt(tx * 0.6, 0.15);
+        ctx.navigator.lookAt(Math.max(-1.2, Math.min(1.2, tx * 0.4)), 0.15);
     }
 }

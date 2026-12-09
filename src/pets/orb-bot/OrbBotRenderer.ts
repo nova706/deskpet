@@ -3,9 +3,11 @@ import type { EngineSnapshot } from "../../core/contracts/EngineSnapshot";
 import { DISPLAY_HEIGHT, DISPLAY_WIDTH } from "../../core/contracts/HardwareHAL";
 import type { HabitatController, PetRenderer } from "../../core/contracts/PetRenderer";
 import { Trigger } from "../../core/contracts/Trigger";
+import { HABITAT_STAGE, projectEnclosurePoint } from "../../core/models/HabitatLayout";
 import { OrbActivity } from "./activities/OrbActivityIds";
 import { LabyrinthPainter } from "./games/LabyrinthPainter";
 import { HabitatEnclosurePainter } from "./render/HabitatEnclosurePainter";
+import { HabitatPropPainter } from "./render/HabitatPropPainter";
 import {
     OrbActivityChoreographer,
     type ActivityChoreography,
@@ -23,6 +25,7 @@ export class OrbBotRenderer implements PetRenderer {
     private readonly emoteDirector = new OrbEmoteDirector();
     private readonly activityChoreographer = new OrbActivityChoreographer();
     private readonly enclosurePainter = new HabitatEnclosurePainter();
+    private readonly propPainter = new HabitatPropPainter();
     private readonly labyrinthPainter = new LabyrinthPainter();
     private readonly navigator = new OrbNavigator3D();
 
@@ -70,6 +73,7 @@ export class OrbBotRenderer implements PetRenderer {
 
     update(dtSec: number, snapshot: EngineSnapshot, habitat?: HabitatController): void {
         this.enclosurePainter.update(dtSec);
+        this.propPainter.update(dtSec);
 
         if (snapshot.firedTrigger === Trigger.GLASS_KNOCK) {
             this.enclosurePainter.spawnTapRipple(snapshot.touch.x, snapshot.touch.y, true);
@@ -108,7 +112,8 @@ export class OrbBotRenderer implements PetRenderer {
             habitat,
         );
 
-        const fullRadius = Math.min(DISPLAY_WIDTH, DISPLAY_HEIGHT) * 0.36;
+        const fullRadius =
+            Math.min(DISPLAY_WIDTH, DISPLAY_HEIGHT) * HABITAT_STAGE.ORB_BASE_RADIUS_RATIO;
         const ball = snapshot.activeGame?.entities.find((e) => e.kind === "ball");
 
         this.navigator.setContinuousRoll(inGame, ball?.x ?? 0, ball?.y ?? 0);
@@ -146,20 +151,32 @@ export class OrbBotRenderer implements PetRenderer {
         height: number,
         snapshot: EngineSnapshot,
     ): void {
-        ctx.fillStyle = "#050608";
+        ctx.fillStyle = "#080b12";
         ctx.fillRect(0, 0, width, height);
 
         const hab = snapshot.habitat;
         const nonGameScale = 1 - this.gameBlend;
+        const activePoiId = this.activityChoreographer.getActivePoiId();
 
         const { orbScreenX, orbScreenY } = this.projectHabitatCenter(width, height, snapshot);
-        const fullRadius = Math.min(width, height) * 0.34 * hab.depthScale;
+        const fullRadius =
+            Math.min(width, height) * HABITAT_STAGE.ORB_BASE_RADIUS_RATIO * hab.depthScale;
         const baseRadius = fullRadius + (20 - fullRadius) * this.gameBlend;
 
         const displayPose: OrbEyePose = snapshot.lowBattery
             ? { ...this.currentPose, topLid: Math.min(0.75, this.currentPose.topLid + 0.14) }
             : this.currentPose;
         const rimAccent = snapshot.lowBattery ? "#ff4d5a" : displayPose.color;
+
+        const propRenderCtx = {
+            width,
+            height,
+            cameraX: hab.cameraX,
+            activePoiId,
+            activity: snapshot.activity.type,
+            isCharging: snapshot.charging,
+            audioLevel: snapshot.activity.type === OrbActivity.JAMMING ? 0.85 : 0.15,
+        };
 
         if (!snapshot.activeGame || this.gameBlend < 0.98) {
             ctx.save();
@@ -168,13 +185,18 @@ export class OrbBotRenderer implements PetRenderer {
                 ctx,
                 width,
                 height,
+                hab.cameraX,
                 orbScreenX,
+                orbScreenY,
+                baseRadius,
                 hab.z,
                 hab.depthScale,
                 rimAccent,
-                this.activityChoreographer.getActivePoiId(),
+                activePoiId,
                 snapshot.activity.type,
             );
+            // Z-sorted props behind the orb (prop.z <= hab.z)
+            this.propPainter.drawBehindOrb(ctx, hab.z, propRenderCtx);
             ctx.restore();
         }
 
@@ -270,6 +292,9 @@ export class OrbBotRenderer implements PetRenderer {
         ctx.restore();
 
         if (!snapshot.activeGame) {
+            // Z-sorted props in front of the orb (prop.z > hab.z)
+            this.propPainter.drawInFrontOfOrb(ctx, hab.z, propRenderCtx);
+
             this.enclosurePainter.drawForegroundGlass(
                 ctx,
                 width,
@@ -289,19 +314,16 @@ export class OrbBotRenderer implements PetRenderer {
         snapshot: EngineSnapshot,
     ): { orbScreenX: number; orbScreenY: number } {
         const hab = snapshot.habitat;
-
-        // Wider perspective spread so the enclosure feels spacious from back wall to front glass
-        const perspectiveSpread = 0.62 + hab.z * 0.38;
-        const halfW = width * 0.5;
-        const halfH = height * 0.5;
-
-        // Allow up to 88% of half-screen travel so the orb can reach corners, floor, and edges
-        const habScreenX = halfW + hab.x * halfW * 0.88 * perspectiveSpread;
-        const habScreenY = halfH + hab.y * halfH * 0.88 * perspectiveSpread;
+        const projected = projectEnclosurePoint(
+            { x: hab.x, y: hab.y, z: hab.z },
+            width,
+            height,
+            hab.cameraX,
+        );
 
         const ball = snapshot.activeGame?.entities.find((e) => e.kind === "ball");
-        const gameX = ball ? ball.x : halfW;
-        const gameY = ball ? ball.y : halfH;
+        const gameX = ball ? ball.x : width * 0.5;
+        const gameY = ball ? ball.y : height * 0.5;
 
         const nonGameScale = 1 - this.gameBlend;
         const emoteX = this.kinematics.offsetX * nonGameScale;
@@ -312,8 +334,8 @@ export class OrbBotRenderer implements PetRenderer {
             nonGameScale;
 
         return {
-            orbScreenX: habScreenX + (gameX - habScreenX) * this.gameBlend + emoteX,
-            orbScreenY: habScreenY + (gameY - habScreenY) * this.gameBlend + emoteY,
+            orbScreenX: projected.x + (gameX - projected.x) * this.gameBlend + emoteX,
+            orbScreenY: projected.y + (gameY - projected.y) * this.gameBlend + emoteY,
         };
     }
 

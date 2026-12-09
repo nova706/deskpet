@@ -13,7 +13,8 @@ export class AskToPlayRoutine implements OrbActivityRoutine {
         ctx.navigator.setHopStyle("BOUNCE");
         const fx = ctx.snapshot.activity.focusX ?? 0;
         const fy = ctx.snapshot.activity.focusY ?? -0.05;
-        ctx.habitat?.setTarget({ x: fx * 0.55, y: fy * 0.45, z: 0.92 }, 1.4);
+        const worldX = ctx.snapshot.habitat.cameraX + fx * 0.55;
+        ctx.habitat?.setTarget({ x: worldX, y: fy * 0.45, z: 0.92 }, 1.4);
         ctx.navigator.lookAt(0, -0.08);
     }
 

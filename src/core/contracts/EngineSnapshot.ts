@@ -11,6 +11,7 @@ export interface HabitatSnapshot {
     readonly vx: number;
     readonly vy: number;
     readonly vz: number;
+    readonly cameraX: number;
     readonly depthScale: number;
     readonly depthFog: number;
     readonly squashX: number;

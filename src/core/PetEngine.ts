@@ -7,9 +7,11 @@ import type { MiniGame } from "./contracts/MiniGame";
 import type { PersonalityTuning, StatKey } from "./contracts/PersonalityTuning";
 import { Trigger, type TriggerPayload } from "./contracts/Trigger";
 import { ActivityDirector } from "./models/ActivityDirector";
+import { HabitatCamera } from "./models/HabitatCamera";
+import { HABITAT_STAGE, projectEnclosurePoint } from "./models/HabitatLayout";
 import { HabitatPhysics } from "./models/HabitatPhysics";
 import { STAT_KEYS, StatVector } from "./models/StatVector";
-import { TouchGestureRecognizer } from "./models/TouchGestureRecognizer";
+import { GESTURE_TUNING, TouchGestureRecognizer } from "./models/TouchGestureRecognizer";
 import { TriggerCatalog } from "./models/TriggerCatalog";
 
 export class PetEngine {
@@ -19,6 +21,7 @@ export class PetEngine {
     private readonly gestureRecognizer = new TouchGestureRecognizer();
     private readonly activityDirector: ActivityDirector;
     private readonly habitat = new HabitatPhysics();
+    private readonly camera = new HabitatCamera();
 
     private currentEmotion: Emotion = Emotion.CONTENT;
     private previousEmotion: Emotion = Emotion.CONTENT;
@@ -193,6 +196,7 @@ export class PetEngine {
             this.rawStats.add("social", 6);
         }
 
+        this.camera.resumeAutoFollow();
         target.start();
         return true;
     }
@@ -255,7 +259,41 @@ export class PetEngine {
         }
 
         const activeGame = this.games.find((g) => g.active) ?? null;
-        const gesture = this.gestureRecognizer.update(dtMs, touch);
+
+        // Check if touch starts on the orb so swipes/pets interact with the bot instead of panning
+        let touchOnOrb = false;
+        if (touch.down && activeGame === null) {
+            const proj = projectEnclosurePoint(
+                this.habitat.position,
+                DISPLAY_WIDTH,
+                DISPLAY_HEIGHT,
+                this.camera.getX(),
+            );
+            const orbRadius =
+                Math.min(DISPLAY_WIDTH, DISPLAY_HEIGHT) *
+                HABITAT_STAGE.ORB_BASE_RADIUS_RATIO *
+                proj.depthScale;
+            const hitRadius = Math.max(46, orbRadius * GESTURE_TUNING.ORB_TOUCH_HIT_SCALE);
+            touchOnOrb = Math.hypot(touch.x - proj.x, touch.y - proj.y) <= hitRadius;
+        }
+
+        const gesture = this.gestureRecognizer.update(
+            dtMs,
+            touch,
+            activeGame === null,
+            touchOnOrb,
+        );
+        const panEvent = this.gestureRecognizer.consumePanEvent();
+
+        if (panEvent && activeGame === null) {
+            if (panEvent.phase === "START") {
+                this.camera.beginManualPan(panEvent.x);
+            } else if (panEvent.phase === "MOVE") {
+                this.camera.updateManualPan(panEvent.x, dtSec);
+            } else if (panEvent.phase === "END") {
+                this.camera.endManualPan();
+            }
+        }
 
         this.habitat.processAccelerometer(imu.accelX, imu.accelY, imu.accelZ);
 
@@ -265,7 +303,6 @@ export class PetEngine {
         const jerkMag = Math.hypot(dAx, dAy, dAz);
         this.prevAccel = { x: imu.accelX, y: imu.accelY, z: imu.accelZ };
 
-        // Track device stillness (laid flat on a table/desk) -> triggers NAP when tired
         const isDeviceStill =
             !touch.down &&
             !imu.shaken &&
@@ -330,8 +367,8 @@ export class PetEngine {
                     if (this.petStreak >= 4 && this.trigger(Trigger.PRAISE, 2500)) {
                         this.petStreak = 0;
                         firedTrigger = Trigger.PRAISE;
-                    } else if (this.trigger(Trigger.PET, 350, gesture.payload)) {
-                        firedTrigger = Trigger.PET;
+                    } else if (this.trigger(gesture.trigger, 350, gesture.payload)) {
+                        firedTrigger = gesture.trigger;
                         triggerPayload = gesture.payload;
                     }
                 } else {
@@ -341,9 +378,15 @@ export class PetEngine {
                             : gesture.trigger === Trigger.NUDGE
                                 ? 180
                                 : 500;
-                    if (this.trigger(gesture.trigger, cooldown, gesture.payload)) {
+                    const enrichedPayload: TriggerPayload | null = gesture.payload
+                        ? { ...gesture.payload, cameraX: this.camera.getX() }
+                        : null;
+                    if (this.trigger(gesture.trigger, cooldown, enrichedPayload)) {
                         firedTrigger = gesture.trigger;
-                        triggerPayload = gesture.payload;
+                        triggerPayload = enrichedPayload;
+                        if (gesture.trigger === Trigger.GLASS_KNOCK) {
+                            this.camera.resumeAutoFollow();
+                        }
                     }
                 }
             } else if (nudgeJustStarted && this.trigger(Trigger.NUDGE, 800)) {
@@ -365,7 +408,14 @@ export class PetEngine {
         }
 
         this.resolveEmotion();
-        const habitatSnapshot = this.habitat.update(dtSec);
+        const habitatBase = this.habitat.update(dtSec);
+        if (!activeGame) {
+            this.camera.update(dtSec, habitatBase.x, habitatBase.vx);
+        }
+        const habitatSnapshot = {
+            ...habitatBase,
+            cameraX: this.camera.getX(),
+        };
 
         return {
             emotion: this.currentEmotion,
