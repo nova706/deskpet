@@ -1,7 +1,9 @@
-import { PROP_PALETTE, type HabitatProp, type PropRenderContext } from "./HabitatProp";
+import { ActivityChoreography } from "../OrbActivityChoreographer";
+import { PROP_PALETTE, PropInteractionContext, type HabitatProp, type PropRenderContext } from "./HabitatProp";
 
 export class HoloTerminalProp implements HabitatProp {
     public readonly frontShellZ: number;
+    private particleTimer: number = 0;
 
     constructor(
         public readonly id: string,
@@ -12,6 +14,37 @@ export class HoloTerminalProp implements HabitatProp {
     ) {
         // Foreground holo-ring renders in front of the orb when it hovers inside the station
         this.frontShellZ = z + 0.06;
+    }
+
+    enterInteraction(): void {
+        this.particleTimer = 1.6;
+    }
+
+    updateInteraction(ctx: PropInteractionContext): ActivityChoreography {
+        const urgent = ctx.mode === "URGENT";
+        const scanSpeed = urgent ? 3.2 : 1.3;
+        const scanOffset = Math.sin(ctx.phase * scanSpeed) * 0.32;
+
+        ctx.navigator.lookAt(
+            ctx.baseLookAt.yaw + scanOffset,
+            ctx.baseLookAt.pitch + Math.cos(ctx.phase * 1.7) * 0.08,
+        );
+
+        this.particleTimer -= ctx.dtSec;
+        let particleToSpawn: { symbol: string; color: string } | null = null;
+        if (this.particleTimer <= 0) {
+            this.particleTimer = urgent ? 0.9 : 2.0;
+            particleToSpawn = { symbol: urgent ? "!" : "◈", color: "#38bdf8" };
+        }
+
+        return {
+            bounceY: Math.sin(ctx.phase * (urgent ? 5.5 : 2.6)) * (urgent ? 4 : 2),
+            roll: 0,
+            breathScale: 0,
+            squash: 0,
+            eyeOverride: urgent ? "SURPRISED" : "CURIOUS",
+            particleToSpawn,
+        };
     }
 
     draw(

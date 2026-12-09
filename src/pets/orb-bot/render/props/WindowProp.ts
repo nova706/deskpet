@@ -1,4 +1,5 @@
-import { PROP_PALETTE, type HabitatProp, type PropRenderContext } from "./HabitatProp";
+import { ActivityChoreography } from "../OrbActivityChoreographer";
+import { PROP_PALETTE, PropInteractionContext, type HabitatProp, type PropRenderContext } from "./HabitatProp";
 
 export class WindowProp implements HabitatProp {
     constructor(
@@ -8,6 +9,23 @@ export class WindowProp implements HabitatProp {
         public readonly y: number,
         public readonly z: number,
     ) {}
+
+    updateInteraction(ctx: PropInteractionContext): ActivityChoreography {
+        const gazeDrift = Math.sin(ctx.phase * 0.9) * 0.16;
+        ctx.navigator.lookAt(
+            ctx.baseLookAt.yaw + gazeDrift,
+            ctx.baseLookAt.pitch + Math.cos(ctx.phase * 0.7) * 0.06,
+        );
+
+        return {
+            bounceY: Math.sin(ctx.phase * 1.8) * 1.8,
+            roll: Math.sin(ctx.phase * 1.1) * 0.04,
+            breathScale: 0,
+            squash: 0,
+            eyeOverride: ctx.mode === "VERIFY" ? "CURIOUS" : null,
+            particleToSpawn: null,
+        };
+    }
 
     draw(
         ctx: CanvasRenderingContext2D,

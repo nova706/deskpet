@@ -1,7 +1,10 @@
 import { OrbActivity } from "../../activities/OrbActivityIds";
-import { PROP_PALETTE, type HabitatProp, type PropRenderContext } from "./HabitatProp";
+import { ActivityChoreography } from "../OrbActivityChoreographer";
+import { PROP_PALETTE, PropInteractionContext, type HabitatProp, type PropRenderContext } from "./HabitatProp";
 
 export class SpeakersProp implements HabitatProp {
+    private particleTimer: number = 0;
+
     constructor(
         public readonly id: string,
         public readonly poiId: string,
@@ -9,6 +12,30 @@ export class SpeakersProp implements HabitatProp {
         public readonly y: number,
         public readonly z: number,
     ) {}
+
+    enterInteraction(): void {
+        this.particleTimer = 1.4;
+    }
+
+    updateInteraction(ctx: PropInteractionContext): ActivityChoreography {
+        this.particleTimer -= ctx.dtSec;
+        let particleToSpawn: { symbol: string; color: string } | null = null;
+        if (this.particleTimer <= 0) {
+            this.particleTimer = 1.4;
+            particleToSpawn = { symbol: "♪", color: "#34d399" };
+        }
+
+        const pulse = Math.abs(Math.sin(ctx.phase * 5.8));
+        return {
+            bounceY: -pulse * 8 * ctx.vitality,
+            roll: Math.sin(ctx.phase * 2.9) * 0.1,
+            breathScale: 0,
+            squash: 0,
+            eyeOverride: "LOVE_SQUINT",
+            particleToSpawn,
+        };
+    }
+
 
     draw(
         ctx: CanvasRenderingContext2D,

@@ -1,4 +1,6 @@
 import type { ActivityId } from "../../../../core/contracts/Activity";
+import type { RoutineContext } from "../../activities/routines/OrbActivityRoutine";
+import type { ActivityChoreography } from "../OrbActivityChoreographer";
 
 export const PROP_PALETTE = {
     BODY_DARK: "#162033",
@@ -22,13 +24,18 @@ export interface PropRenderContext {
     readonly audioLevel: number;
 }
 
+export interface PropInteractionContext extends RoutineContext {
+    readonly mode: string;
+    readonly stepElapsedSec: number;
+    readonly baseLookAt: { readonly yaw: number; readonly pitch: number };
+}
+
 export interface HabitatProp {
     readonly id: string;
     readonly poiId: string;
     readonly x: number;
     readonly y: number;
     readonly z: number;
-    /** Optional z-offset threshold for foreground shell overlay (defaults to this.z) */
     readonly frontShellZ?: number;
     draw(
         ctx: CanvasRenderingContext2D,
@@ -36,11 +43,14 @@ export interface HabitatProp {
         isFocused: boolean,
         renderCtx: PropRenderContext,
     ): void;
-    /** Optional translucent front layer (e.g. glass tube / canopy) drawn when orb is inside or behind */
     drawForegroundLayer?(
         ctx: CanvasRenderingContext2D,
         timeSec: number,
         isFocused: boolean,
         renderCtx: PropRenderContext,
     ): void;
+    /** Optional hook called when the orb arrives at this prop to interact */
+    enterInteraction?(ctx: PropInteractionContext): void;
+    /** Optional per-frame orb choreography while interacting with this prop */
+    updateInteraction?(ctx: PropInteractionContext): ActivityChoreography;
 }

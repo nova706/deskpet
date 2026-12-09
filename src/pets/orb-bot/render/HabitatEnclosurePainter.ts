@@ -1,5 +1,5 @@
 import { ActivityId, CoreActivity } from "../../../core/contracts/Activity";
-import { DEFAULT_HABITAT_POIS, projectEnclosurePoint, ROOM_HALF_WIDTH } from "../../../core/models/HabitatLayout";
+import { HabitatLayout, projectEnclosurePoint, ROOM_HALF_WIDTH } from "../../../core/models/HabitatLayout";
 import { OrbActivity } from "../activities/OrbActivityIds";
 
 export interface GlassRipple {
@@ -16,6 +16,10 @@ export class HabitatEnclosurePainter {
 
     private ripples: GlassRipple[] = [];
     private pulsePhase = 0;
+
+    constructor(
+        private readonly layout: HabitatLayout,
+    ) { }
 
     spawnTapRipple(screenX: number, screenY: number, isKnock = false): void {
         this.ripples.push({
@@ -266,7 +270,8 @@ export class HabitatEnclosurePainter {
         activePoiId?: string,
         currentActivity: ActivityId = CoreActivity.NONE,
     ): void {
-        for (const poi of DEFAULT_HABITAT_POIS) {
+        const pois = this.layout.getAll();
+        for (const poi of pois) {
             if (!poi.visibleLandmark) continue;
 
             const proj = projectEnclosurePoint(poi.position, width, height, cameraX);

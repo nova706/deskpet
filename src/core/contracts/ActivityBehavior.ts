@@ -1,6 +1,6 @@
 import type { Emotion } from "./Emotion";
 import type { Trigger, TriggerPayload } from "./Trigger";
-import type { ActivityId } from "./Activity";
+import type { ActivityId, InteractionStep } from "./Activity";
 import type { StatVector } from "../models/StatVector";
 
 export interface ActivityContext {
@@ -18,6 +18,7 @@ export interface ActivityActivation {
     readonly focusY?: number;
     readonly targetPoiId?: string;
     readonly singleSpot?: boolean;
+    readonly interactionSteps?: readonly InteractionStep[];
 }
 
 export interface ActivityBehavior {

@@ -30,6 +30,10 @@ export class HabitatPropPainter {
         this.sortedProps = [...props].sort((a, b) => a.z - b.z);
     }
 
+    getByPoiId(poiId: string): HabitatProp | undefined {
+        return this.sortedProps.find((p) => p.poiId === poiId);
+    }
+
     update(dtSec: number): void {
         this.timeSec += dtSec;
     }

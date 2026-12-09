@@ -1,16 +1,14 @@
 import { CoreActivity } from "../contracts/Activity";
 import type { ActivityActivation, ActivityBehavior, ActivityContext } from "../contracts/ActivityBehavior";
 import { Emotion } from "../contracts/Emotion";
-import { DISPLAY_HEIGHT, DISPLAY_WIDTH } from "../contracts/HardwareHAL";
 import { Trigger, type TriggerPayload } from "../contracts/Trigger";
-import { HabitatLayout } from "../models/HabitatLayout";
 import type { StatVector } from "../models/StatVector";
 
 export class InvestigatingBehavior implements ActivityBehavior {
     readonly id = CoreActivity.INVESTIGATING;
     readonly label = "Investigating";
 
-    constructor(private readonly layout = new HabitatLayout()) {}
+    constructor() { }
 
     getWeight(ctx: ActivityContext): number {
         const validMood =
@@ -33,7 +31,11 @@ export class InvestigatingBehavior implements ActivityBehavior {
         if (trigger !== Trigger.NUDGE || payload?.x === undefined || payload?.y === undefined) {
             return null;
         }
-        if (current !== CoreActivity.NONE && current !== CoreActivity.INVESTIGATING) {
+        if (
+            current !== CoreActivity.NONE &&
+            current !== CoreActivity.INVESTIGATING &&
+            current !== CoreActivity.INTERACTING
+        ) {
             return null;
         }
 
@@ -44,26 +46,6 @@ export class InvestigatingBehavior implements ActivityBehavior {
 
         if (Math.random() > interestChance) {
             return null;
-        }
-
-        const camX = payload.cameraX ?? 0;
-        const tappedPoi = this.layout.findNearestLandmark(
-            payload.x,
-            payload.y,
-            DISPLAY_WIDTH,
-            DISPLAY_HEIGHT,
-            72,
-            camX,
-        );
-
-        if (tappedPoi) {
-            return {
-                durationMs: 4800 + Math.random() * 1800,
-                focusX: tappedPoi.position.x,
-                focusY: tappedPoi.position.y,
-                targetPoiId: tappedPoi.id,
-                singleSpot: true,
-            };
         }
 
         return {

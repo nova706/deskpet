@@ -54,6 +54,7 @@ export class ActivityDirector {
             focusY: this.activation?.focusY,
             targetPoiId: this.activation?.targetPoiId,
             singleSpot: this.activation?.singleSpot,
+            interactionSteps: this.activation?.interactionSteps,
         };
     }
 
@@ -160,6 +161,19 @@ export class ActivityDirector {
                     }
                 }
             } else if (this.remainingMs <= 0) {
+                const steps = this.activation?.interactionSteps;
+                const lastStep = steps && steps.length > 0 ? steps[steps.length - 1] : undefined;
+                const followUpId = lastStep?.followUpActivity;
+                const chance = lastStep?.followUpChance ?? 1.0;
+
+                if (followUpId && Math.random() <= chance) {
+                    const followUpBehavior = this.behaviors.get(followUpId);
+                    if (followUpBehavior) {
+                        this.startActivity(followUpId, followUpBehavior.createActivation(ctx));
+                        return { criticalBatteryWake, restlessWake };
+                    }
+                }
+
                 this.stopActivity(false, ctx.independence);
             }
 

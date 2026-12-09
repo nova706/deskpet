@@ -1,6 +1,9 @@
-import { PROP_PALETTE, type HabitatProp, type PropRenderContext } from "./HabitatProp";
+import { ActivityChoreography } from "../OrbActivityChoreographer";
+import { PROP_PALETTE, PropInteractionContext, type HabitatProp, type PropRenderContext } from "./HabitatProp";
 
 export class ArcadeProp implements HabitatProp {
+    private particleTimer: number = 0;
+
     constructor(
         public readonly id: string,
         public readonly poiId: string,
@@ -8,6 +11,29 @@ export class ArcadeProp implements HabitatProp {
         public readonly y: number,
         public readonly z: number,
     ) {}
+
+    enterInteraction(): void {
+        this.particleTimer = 1.4;
+    }
+
+    updateInteraction(ctx: PropInteractionContext): ActivityChoreography {
+        this.particleTimer -= ctx.dtSec;
+        let particleToSpawn: { symbol: string; color: string } | null = null;
+        if (this.particleTimer <= 0) {
+            this.particleTimer = 1.6 + Math.random() * 0.8;
+            particleToSpawn = { symbol: "★", color: "#f472b6" };
+        }
+
+        const beat = Math.abs(Math.sin(ctx.phase * 6.4));
+        return {
+            bounceY: -beat * 7 * ctx.vitality,
+            roll: Math.sin(ctx.phase * 4.8) * 0.08,
+            breathScale: 0,
+            squash: beat < 0.15 ? 0.35 : 0,
+            eyeOverride: "HAPPY_POP",
+            particleToSpawn,
+        };
+    }
 
     draw(
         ctx: CanvasRenderingContext2D,

@@ -3,7 +3,7 @@ import type { EngineSnapshot } from "../../core/contracts/EngineSnapshot";
 import { DISPLAY_HEIGHT, DISPLAY_WIDTH } from "../../core/contracts/HardwareHAL";
 import type { HabitatController, PetRenderer } from "../../core/contracts/PetRenderer";
 import { Trigger } from "../../core/contracts/Trigger";
-import { HABITAT_STAGE, projectEnclosurePoint } from "../../core/models/HabitatLayout";
+import { HABITAT_STAGE, HabitatLayout, projectEnclosurePoint } from "../../core/models/HabitatLayout";
 import { OrbActivity } from "./activities/OrbActivityIds";
 import { LabyrinthPainter } from "./games/LabyrinthPainter";
 import { HabitatEnclosurePainter } from "./render/HabitatEnclosurePainter";
@@ -23,8 +23,8 @@ export class OrbBotRenderer implements PetRenderer {
     private readonly bodyPainter = new OrbBodyPainter();
     private readonly eyePainter = new OrbEyePainter();
     private readonly emoteDirector = new OrbEmoteDirector();
-    private readonly activityChoreographer = new OrbActivityChoreographer();
-    private readonly enclosurePainter = new HabitatEnclosurePainter();
+    private readonly activityChoreographer: OrbActivityChoreographer;
+    private readonly enclosurePainter: HabitatEnclosurePainter;
     private readonly propPainter = new HabitatPropPainter();
     private readonly labyrinthPainter = new LabyrinthPainter();
     private readonly navigator = new OrbNavigator3D();
@@ -70,6 +70,11 @@ export class OrbBotRenderer implements PetRenderer {
     private pinchAngle = 0;
 
     private gameBlend = 0;
+
+    constructor(private readonly layout: HabitatLayout) {
+        this.activityChoreographer = new OrbActivityChoreographer(this.propPainter, this.layout);
+        this.enclosurePainter = new HabitatEnclosurePainter(this.layout);
+    }
 
     update(dtSec: number, snapshot: EngineSnapshot, habitat?: HabitatController): void {
         this.enclosurePainter.update(dtSec);

@@ -1,8 +1,10 @@
 import { CoreActivity } from "../../../../core/contracts/Activity";
-import { PROP_PALETTE, type HabitatProp, type PropRenderContext } from "./HabitatProp";
+import { ActivityChoreography } from "../OrbActivityChoreographer";
+import { PROP_PALETTE, PropInteractionContext, type HabitatProp, type PropRenderContext } from "./HabitatProp";
 
 export class BedProp implements HabitatProp {
     public readonly frontShellZ: number;
+    private particleTimer: number = 0;
 
     constructor(
         public readonly id: string,
@@ -13,6 +15,28 @@ export class BedProp implements HabitatProp {
     ) {
         // Front magnetic ring renders over the orb when docked inside
         this.frontShellZ = z + 0.05;
+    }
+
+    enterInteraction(): void {
+        this.particleTimer = 1.6;
+    }
+
+    updateInteraction(ctx: PropInteractionContext): ActivityChoreography {
+        this.particleTimer -= ctx.dtSec;
+        let particleToSpawn: { symbol: string; color: string } | null = null;
+        if (this.particleTimer <= 0) {
+            this.particleTimer = 1.9;
+            particleToSpawn = { symbol: "✦", color: "#8b5cf6" };
+        }
+
+        return {
+            bounceY: Math.sin(ctx.phase * 2.0) * 2.2,
+            roll: Math.sin(ctx.phase * 1.3) * 0.05,
+            breathScale: Math.sin(ctx.phase * 2.0) * 0.02,
+            squash: 0,
+            eyeOverride: "LOVE_SQUINT",
+            particleToSpawn,
+        };
     }
 
     draw(

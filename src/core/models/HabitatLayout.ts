@@ -28,6 +28,71 @@ export const HABITAT_STAGE = {
 
 export const ROOM_HALF_WIDTH = HABITAT_STAGE.ROOM_HALF_WIDTH;
 
+export interface InteractionStance {
+    readonly position: Vec3;
+    readonly lookAt: { readonly yaw: number; readonly pitch: number };
+}
+
+export const INTERACTION_STANCE_TUNING = {
+    /** Horizontal offset (world units) beside a prop so the orb stands cleanly next to it */
+    SIDE_OFFSET_X: 0.42,
+    /** Minimum forward clearance (z) from the back wall so the orb never clips into wall props */
+    MIN_INTERACT_Z: 0.24,
+    /** Depth offset in front of back-wall props */
+    FRONT_CLEARANCE_Z: 0.16,
+    /** X threshold beyond which a prop is treated as mounted on the left/right side walls */
+    SIDE_WALL_X_THRESHOLD: 1.75,
+} as const;
+
+/**
+ * Dynamically computes where the orb should hover and look when interacting with a stage POI,
+ * placing it in a 75°–95° over-the-shoulder or side-profile stance so its eyes stay visible.
+ */
+export function computeInteractionStance(poiPos: Vec3): InteractionStance {
+    const sign = poiPos.x >= 0 ? 1 : -1;
+    const isSideWall = Math.abs(poiPos.x) >= INTERACTION_STANCE_TUNING.SIDE_WALL_X_THRESHOLD;
+
+    if (isSideWall) {
+        const stancePos: Vec3 = {
+            x: poiPos.x - sign * INTERACTION_STANCE_TUNING.SIDE_OFFSET_X,
+            y: poiPos.y,
+            z: Math.max(INTERACTION_STANCE_TUNING.MIN_INTERACT_Z, poiPos.z),
+        };
+        return {
+            position: stancePos,
+            lookAt: {
+                yaw: sign * (Math.PI * 0.5), // 90° profile facing left/right wall
+                pitch: Math.max(-0.4, Math.min(0.4, poiPos.y * 0.35)),
+            },
+        };
+    }
+
+    // Back-wall or interior prop: offset slightly toward room center & forward in Z
+    const offsetDir = Math.abs(poiPos.x) < 0.15 ? 1 : -sign;
+    const stancePos: Vec3 = {
+        x: poiPos.x + offsetDir * INTERACTION_STANCE_TUNING.SIDE_OFFSET_X,
+        y: poiPos.y,
+        z: Math.max(
+            INTERACTION_STANCE_TUNING.MIN_INTERACT_Z,
+            poiPos.z + INTERACTION_STANCE_TUNING.FRONT_CLEARANCE_Z,
+        ),
+    };
+
+    const dx = poiPos.x - stancePos.x;
+    const dz = poiPos.z - stancePos.z; // negative when prop is behind stance
+    // Angle toward prop clamped to [1.25..1.72 rad] (~72°–98°) so eyes remain readable over-the-shoulder
+    const rawAngle = Math.abs(Math.atan2(dx, dz));
+    const clampedYaw = Math.max(1.25, Math.min(1.72, rawAngle));
+
+    return {
+        position: stancePos,
+        lookAt: {
+            yaw: (dx >= 0 ? 1 : -1) * clampedYaw,
+            pitch: Math.max(-0.4, Math.min(0.4, poiPos.y * 0.35)),
+        },
+    };
+}
+
 export function projectEnclosurePoint(
     pos: Vec3,
     width: number,
@@ -77,7 +142,7 @@ export function screenTapToInteriorPoint(
 }
 
 export class HabitatLayout {
-    constructor(private readonly pois: HabitatPoi[] = DEFAULT_HABITAT_POIS) {}
+    constructor(private readonly pois: readonly HabitatPoi[] = []) { }
 
     getAll(): readonly HabitatPoi[] {
         return this.pois;
@@ -135,33 +200,3 @@ export class HabitatLayout {
         return best;
     }
 }
-
-export const DEFAULT_HABITAT_POIS: HabitatPoi[] = [
-    // --- SLEEPING & CHARGING DOCKS (Orb fits inside the props) ---
-    { id: "sleep-nest-main", category: "SLEEP", position: { x: -0.95, y: -0.34, z: 0.24 }, lookAt: { yaw: 0.0, pitch: 0.28 }, visibleLandmark: true },
-    { id: "sleep-charge-bay", category: "SLEEP", position: { x: -2.28, y: 0.26, z: 0.42 }, lookAt: { yaw: 0.55, pitch: 0.08 }, visibleLandmark: true },
-    { id: "sleep-mid-floor", category: "SLEEP", position: { x: 0.35, y: 0.78, z: 0.26 }, lookAt: { yaw: 0, pitch: 0.25 }, visibleLandmark: false },
-
-    // --- MUSIC / JAM SPOTS (In front of back-wall speaker tower) ---
-    { id: "jam-speakers-front", category: "JAM", position: { x: 1.05, y: 0.34, z: 0.24 }, visibleLandmark: true },
-    { id: "jam-center-stage", category: "JAM", position: { x: 0.0, y: 0.18, z: 0.52 }, visibleLandmark: false },
-    { id: "jam-arcade-beats", category: "JAM", position: { x: 1.92, y: 0.25, z: 0.48 }, visibleLandmark: true },
-
-    // --- INVESTIGATION POINTS OF INTEREST ---
-    { id: "inv-charge-core", category: "INVESTIGATE", position: { x: -2.02, y: 0.18, z: 0.44 }, lookAt: { yaw: -1.45, pitch: -0.05 }, visibleLandmark: true },
-    { id: "inv-window-view", category: "INVESTIGATE", position: { x: -1.45, y: -0.18, z: 0.16 }, lookAt: { yaw: -2.15, pitch: -0.12 }, visibleLandmark: true },
-    { id: "inv-holo-terminal", category: "INVESTIGATE", position: { x: -0.15, y: 0.22, z: 0.26 }, lookAt: { yaw: -2.1, pitch: -0.15 }, visibleLandmark: true },
-    { id: "inv-speaker-eq", category: "INVESTIGATE", position: { x: 1.05, y: -0.08, z: 0.24 }, lookAt: { yaw: 2.05, pitch: -0.18 }, visibleLandmark: true },
-    { id: "inv-arcade-screen", category: "INVESTIGATE", position: { x: 1.96, y: 0.22, z: 0.48 }, lookAt: { yaw: 1.55, pitch: 0.05 }, visibleLandmark: true },
-
-    // --- SULKING CORNERS ---
-    { id: "sulk-back-left", category: "SULK", position: { x: -2.38, y: 0.82, z: 0.12 }, lookAt: { yaw: -2.25, pitch: 0.35 } },
-    { id: "sulk-back-right", category: "SULK", position: { x: 2.38, y: 0.82, z: 0.12 }, lookAt: { yaw: 2.25, pitch: 0.35 } },
-
-    // --- IDLE ROAM WAYPOINTS ---
-    { id: "roam-far-left", category: "ROAM", position: { x: -1.75, y: -0.08, z: 0.38 } },
-    { id: "roam-mid-left", category: "ROAM", position: { x: -0.78, y: -0.18, z: 0.32 } },
-    { id: "roam-center", category: "ROAM", position: { x: 0.0, y: 0.08, z: 0.44 } },
-    { id: "roam-mid-right", category: "ROAM", position: { x: 0.82, y: -0.15, z: 0.36 } },
-    { id: "roam-far-right", category: "ROAM", position: { x: 1.78, y: 0.12, z: 0.45 } },
-];

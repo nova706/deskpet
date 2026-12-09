@@ -1,7 +1,9 @@
-import { PROP_PALETTE, type HabitatProp, type PropRenderContext } from "./HabitatProp";
+import { ActivityChoreography } from "../OrbActivityChoreographer";
+import { PROP_PALETTE, PropInteractionContext, type HabitatProp, type PropRenderContext } from "./HabitatProp";
 
 export class ChargerProp implements HabitatProp {
     public readonly frontShellZ: number;
+    private particleTimer: number = 0;
 
     constructor(
         public readonly id: string,
@@ -12,6 +14,28 @@ export class ChargerProp implements HabitatProp {
     ) {
         // Front glass rungs render over the orb when orbZ <= z + 0.05
         this.frontShellZ = z + 0.05;
+    }
+
+    enterInteraction(): void {
+        this.particleTimer = 1.8;
+    }
+
+    updateInteraction(ctx: PropInteractionContext): ActivityChoreography {
+        this.particleTimer -= ctx.dtSec;
+        let particleToSpawn: { symbol: string; color: string } | null = null;
+        if (this.particleTimer <= 0) {
+            this.particleTimer = 2.0;
+            particleToSpawn = { symbol: "⚡", color: "#38bdf8" };
+        }
+
+        return {
+            bounceY: Math.sin(ctx.phase * 2.8) * 2.5,
+            roll: Math.sin(ctx.phase * 1.5) * 0.06,
+            breathScale: 0,
+            squash: 0,
+            eyeOverride: "CURIOUS",
+            particleToSpawn,
+        };
     }
 
     draw(

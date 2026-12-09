@@ -10,10 +10,12 @@ import { IdleRoamRoutine } from "../activities/routines/IdleRoamRoutine";
 import { InvestigatingRoutine } from "../activities/routines/InvestigatingRoutine";
 import { JammingRoutine } from "../activities/routines/JammingRoutine";
 import type { OrbActivityRoutine, RoutineContext } from "../activities/routines/OrbActivityRoutine";
+import { PropInteractRoutine } from "../activities/routines/PropInteractRoutine";
 import { SleepingRoutine } from "../activities/routines/SleepingRoutine";
 import { SulkingRoutine } from "../activities/routines/SulkingRoutine";
 import { TantrumRoutine } from "../activities/routines/TantrumRoutine";
 import { ZoomiesRoutine } from "../activities/routines/ZoomiesRoutine";
+import { HabitatPropPainter } from "./HabitatPropPainter";
 import type { OrbNavigator3D } from "./OrbNavigator3D";
 import type { OrbEmoteType } from "./OrbPoseCatalog";
 
@@ -27,7 +29,6 @@ export interface ActivityChoreography {
 }
 
 export class OrbActivityChoreographer {
-    private readonly layout: HabitatLayout;
     private readonly routines = new Map<ActivityId, OrbActivityRoutine>();
     private readonly fallbackRoutine = new IdleRoamRoutine();
     private lastActivity: ActivityId = OrbActivity.NONE;
@@ -35,13 +36,16 @@ export class OrbActivityChoreographer {
     private lastTarget: Vec3 = { x: 0, y: 0.1, z: 0.55 };
     private phase = 0;
 
-    constructor(layout: HabitatLayout = new HabitatLayout()) {
-        this.layout = layout;
+    constructor(
+        propPainter: HabitatPropPainter = new HabitatPropPainter(),
+        private readonly layout: HabitatLayout,
+    ) {
         this.routines.set(OrbActivity.NONE, this.fallbackRoutine);
         this.routines.set(OrbActivity.AT_GLASS, new AtGlassRoutine());
         this.routines.set(OrbActivity.ASK_TO_PLAY, new AskToPlayRoutine());
         this.routines.set(OrbActivity.SLEEPING, new SleepingRoutine());
         this.routines.set(OrbActivity.INVESTIGATING, new InvestigatingRoutine());
+        this.routines.set(OrbActivity.INTERACTING, new PropInteractRoutine(propPainter));
         this.routines.set(OrbActivity.JAMMING, new JammingRoutine());
         this.routines.set(OrbActivity.TANTRUM, new TantrumRoutine());
         this.routines.set(OrbActivity.SULKING, new SulkingRoutine());
@@ -61,13 +65,11 @@ export class OrbActivityChoreographer {
     ): ActivityChoreography {
         const act = snapshot.activity.type;
         const elapsedMs = snapshot.activity.elapsedMs;
-        // Detect both activity switches AND same-activity restarts (e.g. tapping a new spot while investigating)
         const justStarted = act !== this.lastActivity || elapsedMs < this.lastElapsedMs;
         this.lastActivity = act;
         this.lastElapsedMs = elapsedMs;
 
         this.phase += dtSec * (0.7 + 0.3 * vitality);
-
 
         const trackedHabitat: HabitatController | undefined = habitat
             ? {
