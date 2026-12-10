@@ -29,6 +29,7 @@ export interface HardwareHAL {
     now(): number;
     getBattery(): number;
     isCharging(): boolean;
+    getAudioBands?(): readonly [number, number, number, number];
     getNoiseLevel(): number;
     isMusicDetected(): boolean;
     pollTouch(): TouchSample;

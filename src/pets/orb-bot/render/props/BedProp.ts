@@ -1,10 +1,53 @@
 import { CoreActivity } from "../../../../core/contracts/Activity";
-import { ActivityChoreography } from "../OrbActivityChoreographer";
-import { PROP_PALETTE, PropInteractionContext, type HabitatProp, type PropRenderContext } from "./HabitatProp";
+import type { ActivityChoreography } from "../OrbActivityChoreographer";
+import {
+    PROP_PALETTE,
+    type HabitatProp,
+    type PropInteractionContext,
+    type PropRenderContext,
+} from "./HabitatProp";
+import { drawSvgLayers, getCompiledPath, type SvgPathLayer } from "./SvgPathRenderer";
+
+const ALCOVE_VIEWBOX = { w: 136, h: 176 } as const;
+
+const BACK_ALCOVE_LAYERS: readonly SvgPathLayer[] = [
+    // Outer chamfered bulkhead frame flush against the back wall
+    {
+        d: "M 22 6 H 114 L 130 22 V 154 L 114 170 H 22 L 6 154 V 22 Z",
+        fill: PROP_PALETTE.BODY_MID,
+        stroke: PROP_PALETTE.STROKE,
+        strokeWidth: 2,
+    },
+    // Deep recessed dark stasis chamber
+    {
+        d: "M 28 16 H 108 L 120 28 V 148 L 108 160 H 28 L 16 148 V 28 Z",
+        fill: "#080d1a",
+        stroke: "#273759",
+        strokeWidth: 1.6,
+    },
+    // Upper & lower magnetic inductor plates inside alcove
+    {
+        d: "M 36 18 H 100 V 28 H 36 Z",
+        fill: PROP_PALETTE.BODY_LIGHT,
+    },
+    {
+        d: "M 36 148 H 100 V 158 H 36 Z",
+        fill: PROP_PALETTE.BODY_LIGHT,
+    },
+    // Vertical magnetic field coils along back of alcove
+    {
+        d: "M 48 32 V 144 M 68 32 V 144 M 88 32 V 144",
+        stroke: "rgba(139, 92, 246, 0.28)",
+        strokeWidth: 2,
+    },
+];
+
+const ALCOVE_RIM_PATH = "M 28 16 H 108 L 120 28 V 148 L 108 160 H 28 L 16 148 V 28 Z";
 
 export class BedProp implements HabitatProp {
-    public readonly frontShellZ: number;
-    private particleTimer: number = 0;
+    public readonly bounds = { w: 136, h: 176, anchorX: 0.5, anchorY: 0.5 };
+    private particleTimer = 1.6;
+    private tapFlash = 0;
 
     constructor(
         public readonly id: string,
@@ -12,9 +55,10 @@ export class BedProp implements HabitatProp {
         public readonly x: number,
         public readonly y: number,
         public readonly z: number,
-    ) {
-        // Front magnetic ring renders over the orb when docked inside
-        this.frontShellZ = z + 0.05;
+    ) { }
+
+    onTap(): void {
+        this.tapFlash = 1.0;
     }
 
     enterInteraction(): void {
@@ -45,83 +89,54 @@ export class BedProp implements HabitatProp {
         isFocused: boolean,
         renderCtx: PropRenderContext,
     ): void {
+        const w = 136;
+        const h = 176;
         const isSleeping = isFocused && renderCtx.activity === CoreActivity.SLEEPING;
-        const sway = Math.sin(timeSec * 1.4) * (isSleeping ? 0.03 : 0.01);
+        this.tapFlash = Math.max(0, this.tapFlash - 0.045);
 
-        ctx.save();
-        ctx.rotate(sway);
+        drawSvgLayers(ctx, BACK_ALCOVE_LAYERS, ALCOVE_VIEWBOX.w, ALCOVE_VIEWBOX.h, w, h, 0.5, 0.5);
 
-        // Ceiling mount flange at y = 0 (projected onto ceiling y = -1.0)
-        ctx.fillStyle = PROP_PALETTE.BODY_LIGHT;
-        ctx.strokeStyle = PROP_PALETTE.STROKE;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(-28, 0, 56, 12, 4);
-        ctx.fill();
-        ctx.stroke();
-
-        // Telescoping suspension strut
-        ctx.fillStyle = PROP_PALETTE.BODY_MID;
-        ctx.fillRect(-7, 12, 14, 58);
-        ctx.strokeRect(-7, 12, 14, 58);
-
-        // Upper docking collar & curved magnetic arms
-        ctx.fillStyle = PROP_PALETTE.BODY_LIGHT;
-        ctx.strokeStyle = isSleeping ? PROP_PALETTE.VIOLET : PROP_PALETTE.STROKE;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.roundRect(-36, 66, 72, 16, 8);
-        ctx.fill();
-        ctx.stroke();
-
-        // Left & right C-clamp arms framing the orb docking bay (centered around y = 132)
-        ctx.strokeStyle = PROP_PALETTE.BODY_LIGHT;
-        ctx.lineWidth = 8;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.arc(0, 134, 58, Math.PI * 0.78, Math.PI * 1.22);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(0, 134, 58, -Math.PI * 0.22, Math.PI * 0.22);
-        ctx.stroke();
-
-        // Thin neon accent along the clamp arms
-        ctx.strokeStyle = isSleeping ? PROP_PALETTE.VIOLET : PROP_PALETTE.STROKE;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 134, 58, Math.PI * 0.8, Math.PI * 1.2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(0, 134, 58, -Math.PI * 0.2, Math.PI * 0.2);
-        ctx.stroke();
-
-        // Soft stasis halo behind the orb
-        const pulse = isSleeping ? 0.32 + 0.14 * Math.sin(timeSec * 2.2) : 0.1;
-        const halo = ctx.createRadialGradient(0, 134, 8, 0, 134, 62);
-        halo.addColorStop(0, `rgba(139, 92, 246, ${pulse})`);
+        // Soft violet stasis glow inside the recessed alcove
+        const basePulse = isSleeping || isFocused ? 0.36 + 0.14 * Math.sin(timeSec * 2.4) : 0.12;
+        const glowAlpha = Math.min(0.85, basePulse + this.tapFlash * 0.45);
+        const halo = ctx.createRadialGradient(0, 0, 6, 0, 0, 66);
+        halo.addColorStop(0, `rgba(139, 92, 246, ${glowAlpha})`);
         halo.addColorStop(1, "rgba(139, 92, 246, 0)");
         ctx.fillStyle = halo;
         ctx.beginPath();
-        ctx.arc(0, 134, 62, 0, Math.PI * 2);
+        ctx.arc(0, 0, 66, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.restore();
+        // Glowing rim highlight when focused or tapped
+        if (isFocused || isSleeping || this.tapFlash > 0.02) {
+            ctx.save();
+            ctx.translate(-w * 0.5, -h * 0.5);
+            ctx.strokeStyle = PROP_PALETTE.VIOLET;
+            ctx.lineWidth = 2 + this.tapFlash * 2;
+            ctx.shadowColor = PROP_PALETTE.VIOLET;
+            ctx.shadowBlur = 8 + this.tapFlash * 10;
+            ctx.stroke(getCompiledPath(ALCOVE_RIM_PATH));
+            ctx.restore();
+        }
     }
 
-    drawForegroundLayer(
+    drawActiveOverlay(
         ctx: CanvasRenderingContext2D,
         timeSec: number,
         isFocused: boolean,
         renderCtx: PropRenderContext,
     ): void {
         const isSleeping = isFocused && renderCtx.activity === CoreActivity.SLEEPING;
-        const pulse = isSleeping ? 0.78 + 0.2 * Math.sin(timeSec * 2.4) : 0.28;
+        const pulse = isSleeping || isFocused ? 0.72 + 0.22 * Math.sin(timeSec * 2.4) : 0.25;
 
-        // Foreground magnetic containment ring across the docked orb
+        // Subtle horizontal violet containment waves across the alcove opening
         ctx.strokeStyle = `rgba(139, 92, 246, ${pulse})`;
         ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(0, 134, 54, 14, 0, 0, Math.PI);
-        ctx.stroke();
+        for (const offsetY of Array.of(-26, 0, 26)) {
+            ctx.beginPath();
+            ctx.moveTo(-36, offsetY);
+            ctx.lineTo(36, offsetY);
+            ctx.stroke();
+        }
     }
 }

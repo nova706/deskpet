@@ -31,6 +31,7 @@ export class MobileDeviceHal implements HardwareHAL {
     private readonly mic = new MicAudioAnalyzer();
     private noiseLevel = 0;
     private musicDetected = false;
+    private audioBands: readonly [number, number, number, number] = [0, 0, 0, 0];
 
     private pwrQueued = false;
     private bootQueued = false;
@@ -60,6 +61,11 @@ export class MobileDeviceHal implements HardwareHAL {
         return this.musicDetected;
     }
 
+    getAudioBands(): readonly [number, number, number, number] {
+        this.sampleAudio();
+        return this.audioBands;
+    }
+
     async enableMicrophone(): Promise<boolean> {
         return this.mic.start();
     }
@@ -70,11 +76,13 @@ export class MobileDeviceHal implements HardwareHAL {
         this.musicDetected = false;
     }
 
+    // TODO: Consider moving this to a background timer so that multiple calls to getNoiseLevel() or getAudioBands() don't re-analyze the same frame
     private sampleAudio(): void {
         if (!this.mic.isActive) return;
         const analysis = this.mic.analyze();
         this.noiseLevel = analysis.noiseLevel;
         this.musicDetected = analysis.isMusic;
+        this.audioBands = analysis.bands;
     }
 
     pollTouch(): TouchSample {

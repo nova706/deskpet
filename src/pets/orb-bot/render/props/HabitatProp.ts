@@ -14,6 +14,15 @@ export const PROP_PALETTE = {
     AMBER: "#fbbf24",
 } as const;
 
+export interface PropHitBounds {
+    readonly w: number;
+    readonly h: number;
+    /** 0 = left, 0.5 = center, 1 = right */
+    readonly anchorX: number;
+    /** 0 = top, 0.5 = center, 1 = bottom */
+    readonly anchorY: number;
+}
+
 export interface PropRenderContext {
     readonly width: number;
     readonly height: number;
@@ -22,6 +31,7 @@ export interface PropRenderContext {
     readonly activity: ActivityId;
     readonly isCharging: boolean;
     readonly audioLevel: number;
+    readonly audioBands: readonly [number, number, number, number];
 }
 
 export interface PropInteractionContext extends RoutineContext {
@@ -36,21 +46,22 @@ export interface HabitatProp {
     readonly x: number;
     readonly y: number;
     readonly z: number;
-    readonly frontShellZ?: number;
+    /** Logical silhouette bounds for accurate screen hit-testing */
+    readonly bounds: PropHitBounds;
+    /** Optional tap feedback trigger when clicked by the user */
+    onTap?(): void;
     draw(
         ctx: CanvasRenderingContext2D,
         timeSec: number,
         isFocused: boolean,
         renderCtx: PropRenderContext,
     ): void;
-    drawForegroundLayer?(
+    drawActiveOverlay?(
         ctx: CanvasRenderingContext2D,
         timeSec: number,
         isFocused: boolean,
         renderCtx: PropRenderContext,
     ): void;
-    /** Optional hook called when the orb arrives at this prop to interact */
     enterInteraction?(ctx: PropInteractionContext): void;
-    /** Optional per-frame orb choreography while interacting with this prop */
     updateInteraction?(ctx: PropInteractionContext): ActivityChoreography;
 }

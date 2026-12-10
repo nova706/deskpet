@@ -1,9 +1,89 @@
-import { ActivityChoreography } from "../OrbActivityChoreographer";
-import { PROP_PALETTE, PropInteractionContext, type HabitatProp, type PropRenderContext } from "./HabitatProp";
+import type { ActivityChoreography } from "../OrbActivityChoreographer";
+import {
+    PROP_PALETTE,
+    type HabitatProp,
+    type PropInteractionContext,
+    type PropRenderContext,
+} from "./HabitatProp";
+import { drawSvgLayers, type SvgPathLayer } from "./SvgPathRenderer";
+
+const CHARGER_VIEWBOX = { w: 148, h: 276 } as const;
+const CHARGER_SCALE = 1.22;
+
+const CHARGER_CYLINDER_LAYERS: readonly SvgPathLayer[] = [
+    // 1. Translucent cylindrical glass chamber
+    {
+        d: "M 18 26 A 56 13 0 0 1 130 26 V 246 A 56 14 0 0 1 18 246 Z",
+        fill: "rgba(56, 189, 248, 0.07)",
+    },
+    // Curved glass specular edge highlights
+    {
+        d: "M 23 32 V 242",
+        stroke: "rgba(186, 230, 253, 0.22)",
+        strokeWidth: 3.5,
+    },
+    {
+        d: "M 124 32 V 242",
+        stroke: "rgba(56, 189, 248, 0.16)",
+        strokeWidth: 2.5,
+    },
+    // 2. Left & right structural side struts
+    {
+        d: "M 11 24 H 19 V 248 H 11 Z M 129 24 H 137 V 248 H 129 Z",
+        fill: PROP_PALETTE.BODY_MID,
+        stroke: PROP_PALETTE.STROKE,
+        strokeWidth: 1.6,
+    },
+    // 3. Bottom Cylindrical Pedestal (below eye level -> top face visible)
+    {
+        d: "M 8 248 V 260 A 66 16 0 0 0 140 260 V 248 Z",
+        fill: PROP_PALETTE.BODY_DARK,
+        stroke: PROP_PALETTE.STROKE,
+        strokeWidth: 1.8,
+    },
+    {
+        d: "M 12 240 V 250 A 62 15 0 0 0 136 250 V 240 Z",
+        fill: PROP_PALETTE.BODY_MID,
+        stroke: PROP_PALETTE.STROKE,
+        strokeWidth: 1.8,
+    },
+    {
+        d: "M 12 240 A 62 15 0 1 0 136 240 A 62 15 0 1 0 12 240 Z",
+        fill: PROP_PALETTE.BODY_LIGHT,
+        stroke: PROP_PALETTE.STROKE,
+        strokeWidth: 1.8,
+    },
+    {
+        d: "M 26 240 A 48 11 0 1 0 122 240 A 48 11 0 1 0 26 240 Z",
+        fill: "#0a111f",
+        stroke: "rgba(56, 189, 248, 0.45)",
+        strokeWidth: 1.5,
+    },
+    // 4. Top Cylindrical Emitter Cap (just above eye level -> edge-on profile, shallow underside sliver)
+    {
+        d: "M 10 14 A 64 5 0 0 1 138 14 V 25 A 64 4 0 0 0 10 25 Z",
+        fill: PROP_PALETTE.BODY_LIGHT,
+        stroke: PROP_PALETTE.STROKE,
+        strokeWidth: 1.8,
+    },
+    {
+        d: "M 12 25 A 62 4 0 1 0 136 25 A 62 4 0 1 0 12 25 Z",
+        fill: "#0d1626",
+        stroke: PROP_PALETTE.STROKE,
+        strokeWidth: 1.5,
+    },
+    {
+        d: "M 30 25 A 44 2.5 0 1 0 118 25 A 44 2.5 0 1 0 30 25 Z",
+        fill: "#08101e",
+        stroke: "rgba(56, 189, 248, 0.35)",
+        strokeWidth: 1.2,
+    },
+];
 
 export class ChargerProp implements HabitatProp {
-    public readonly frontShellZ: number;
-    private particleTimer: number = 0;
+    private particleTimer = 2.0;
+    public readonly bounds = { w: 148, h: 276, anchorX: 0.5, anchorY: 1.0 };
+    private tapFlash = 0;
 
     constructor(
         public readonly id: string,
@@ -11,10 +91,9 @@ export class ChargerProp implements HabitatProp {
         public readonly x: number,
         public readonly y: number,
         public readonly z: number,
-    ) {
-        // Front glass rungs render over the orb when orbZ <= z + 0.05
-        this.frontShellZ = z + 0.05;
-    }
+    ) { }
+
+    onTap(): void { this.tapFlash = 1; }
 
     enterInteraction(): void {
         this.particleTimer = 1.8;
@@ -24,14 +103,14 @@ export class ChargerProp implements HabitatProp {
         this.particleTimer -= ctx.dtSec;
         let particleToSpawn: { symbol: string; color: string } | null = null;
         if (this.particleTimer <= 0) {
-            this.particleTimer = 2.0;
+            this.particleTimer = 2.2;
             particleToSpawn = { symbol: "⚡", color: "#38bdf8" };
         }
 
         return {
-            bounceY: Math.sin(ctx.phase * 2.8) * 2.5,
-            roll: Math.sin(ctx.phase * 1.5) * 0.06,
-            breathScale: 0,
+            bounceY: Math.sin(ctx.phase * 2.2) * 2.5,
+            roll: Math.sin(ctx.phase * 1.4) * 0.05,
+            breathScale: Math.sin(ctx.phase * 2.4) * 0.015,
             squash: 0,
             eyeOverride: "CURIOUS",
             particleToSpawn,
@@ -40,73 +119,104 @@ export class ChargerProp implements HabitatProp {
 
     draw(
         ctx: CanvasRenderingContext2D,
-        _timeSec: number,
+        timeSec: number,
         isFocused: boolean,
         renderCtx: PropRenderContext,
     ): void {
-        const w = 132;
-        const h = 264;
+        const w = 148;
+        const h = 276;
         const active = isFocused || renderCtx.isCharging;
+        this.tapFlash = Math.max(0, this.tapFlash - 0.05)
 
-        // Floor contact shadow (y = 0 is floor)
-        ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+        ctx.save();
+        ctx.scale(CHARGER_SCALE, CHARGER_SCALE);
+
+        // 1. Soft grounding floor shadow matching cylindrical base
+        const shadow = ctx.createRadialGradient(0, -4, 10, 0, -4, 82);
+        shadow.addColorStop(0, "rgba(0, 0, 0, 0.52)");
+        shadow.addColorStop(0.65, "rgba(0, 0, 0, 0.24)");
+        shadow.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = shadow;
         ctx.beginPath();
-        ctx.ellipse(0, 0, 74, 16, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, -4, 82, 19, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Glowing floor pad
-        ctx.fillStyle = active ? "rgba(56, 189, 248, 0.28)" : "rgba(56, 189, 248, 0.10)";
+        // 2. Render 3D cylindrical shell layers
+        drawSvgLayers(ctx, CHARGER_CYLINDER_LAYERS, CHARGER_VIEWBOX.w, CHARGER_VIEWBOX.h, w, h, 0.5, 1.0);
+
+        // 3. Soft vertical induction core glow & BACK half of rising energy rings (behind orb)
+        const pulse = active ? 0.22 + 0.08 * Math.sin(timeSec * 2.6) : 0.07;
+        const coreBeam = ctx.createLinearGradient(0, -36, 0, -246);
+        coreBeam.addColorStop(0, `rgba(56, 189, 248, ${pulse * 1.3})`);
+        coreBeam.addColorStop(0.5, `rgba(56, 189, 248, ${pulse * 0.5})`);
+        coreBeam.addColorStop(1, `rgba(56, 189, 248, ${pulse * 1.2})`);
+        ctx.fillStyle = coreBeam;
+        ctx.fillRect(-38, -246, 76, 210);
+
+        // Glowing induction ring on bottom pad
+        ctx.strokeStyle = active ? PROP_PALETTE.CYAN : "rgba(56, 189, 248, 0.35)";
+        ctx.lineWidth = active ? 2.2 : 1.5;
         ctx.beginPath();
-        ctx.ellipse(0, -6, 50, 11, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Back cylinder tint & vertical side struts (drawn behind orb)
-        const tubeGrad = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
-        tubeGrad.addColorStop(0, "rgba(56, 189, 248, 0.20)");
-        tubeGrad.addColorStop(0.5, "rgba(56, 189, 248, 0.05)");
-        tubeGrad.addColorStop(1, "rgba(56, 189, 248, 0.20)");
-        ctx.fillStyle = tubeGrad;
-        ctx.fillRect(-w / 2 + 8, -h + 20, w - 16, h - 40);
-
-        ctx.fillStyle = PROP_PALETTE.BODY_MID;
-        ctx.strokeStyle = PROP_PALETTE.STROKE;
-        ctx.lineWidth = 2;
-        ctx.fillRect(-w / 2 + 4, -h + 18, 10, h - 36);
-        ctx.strokeRect(-w / 2 + 4, -h + 18, 10, h - 36);
-        ctx.fillRect(w / 2 - 14, -h + 18, 10, h - 36);
-        ctx.strokeRect(w / 2 - 14, -h + 18, 10, h - 36);
-
-        // Bottom base & top emitter cap
-        ctx.fillStyle = PROP_PALETTE.BODY_LIGHT;
-        ctx.strokeStyle = active ? PROP_PALETTE.CYAN : PROP_PALETTE.STROKE;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(-w / 2, -22, w, 22, 7);
-        ctx.roundRect(-w / 2, -h, w, 22, 7);
-        ctx.fill();
+        ctx.ellipse(0, -36, 42, 9.5, 0, 0, Math.PI * 2);
         ctx.stroke();
+
+        // Back-half arcs of the rising rings (drawn behind the orb so rings wrap 360° around it)
+        this.drawEnergyRings(ctx, timeSec, active, true);
+
+        ctx.restore();
     }
 
-    drawForegroundLayer(
+    drawActiveOverlay(
         ctx: CanvasRenderingContext2D,
         timeSec: number,
         isFocused: boolean,
         renderCtx: PropRenderContext,
     ): void {
-        const h = 264;
         const active = isFocused || renderCtx.isCharging;
-        const speed = active ? 2.4 : 0.75;
-        const phase = (timeSec * speed) % 1;
+        ctx.save();
+        ctx.scale(CHARGER_SCALE, CHARGER_SCALE);
+        this.drawEnergyRings(ctx, timeSec, active, false);
+        ctx.restore();
+    }
 
-        for (let i = 0; i < 7; i++) {
-            const frac = (i / 7 + phase) % 1;
-            const ry = -28 - frac * (h - 56);
-            const alpha = Math.sin(frac * Math.PI) * (active ? 0.85 : 0.35);
+    private drawEnergyRings(
+        ctx: CanvasRenderingContext2D,
+        timeSec: number,
+        active: boolean,
+        backHalf: boolean,
+    ): void {
+        const ringCount = 5;
+        const speed = active ? 0.72 : 0.32; // Gentle, soothing upward drift
+        const phase = (timeSec * speed) % 1;
+        const bottomY = -44;
+        const travelH = 194;
+
+        ctx.save();
+        ctx.lineWidth = active ? 2.2 : 1.6;
+        if (active && !backHalf) {
+            ctx.shadowColor = PROP_PALETTE.CYAN;
+            ctx.shadowBlur = 8;
+        }
+
+        for (let i = 0; i < ringCount; i++) {
+            const frac = (i / ringCount + phase) % 1;
+            const ry = bottomY - frac * travelH;
+            const fade = Math.sin(frac * Math.PI);
+            const alpha = fade * (backHalf ? (active ? 0.32 : 0.14) : active ? 0.85 : 0.38);
+
             ctx.strokeStyle = `rgba(56, 189, 248, ${alpha})`;
-            ctx.lineWidth = 2.5;
             ctx.beginPath();
-            ctx.ellipse(0, ry, 38, 7, 0, 0, Math.PI);
+            ctx.ellipse(
+                0,
+                ry,
+                46,
+                10.5,
+                0,
+                backHalf ? Math.PI : 0,
+                backHalf ? Math.PI * 2 : Math.PI,
+            );
             ctx.stroke();
         }
+        ctx.restore();
     }
 }

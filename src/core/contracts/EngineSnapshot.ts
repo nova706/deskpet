@@ -48,4 +48,7 @@ export interface EngineSnapshot {
     readonly charging: boolean;
     readonly lowBattery: boolean;
     readonly activeGame: GameRenderState | null;
+    readonly audioBands: readonly [number, number, number, number];
+    readonly noiseLevel: number;
+    readonly isMusic: boolean;
 }

@@ -2,7 +2,7 @@ import { HabitatLayout, type HabitatPoi } from "../../core/models/HabitatLayout"
 
 export const ORB_BOT_HABITAT_POIS: readonly HabitatPoi[] = [
     // --- SLEEPING & CHARGING DOCKS ---
-    { id: "sleep-nest-main", category: "SLEEP", position: { x: -0.95, y: -0.52, z: 0.24 }, visibleLandmark: true },
+    { id: "sleep-nest-main", category: "SLEEP", position: { x: 1.92, y: 0.16, z: 0.04 }, visibleLandmark: true },
     { id: "sleep-charge-bay", category: "SLEEP", position: { x: -2.28, y: 0.26, z: 0.42 }, visibleLandmark: true },
     { id: "sleep-mid-floor", category: "SLEEP", position: { x: 0.35, y: 0.78, z: 0.26 }, visibleLandmark: false },
 

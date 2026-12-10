@@ -25,7 +25,6 @@ export class OrbBotRenderer implements PetRenderer {
     private readonly emoteDirector = new OrbEmoteDirector();
     private readonly activityChoreographer: OrbActivityChoreographer;
     private readonly enclosurePainter: HabitatEnclosurePainter;
-    private readonly propPainter = new HabitatPropPainter();
     private readonly labyrinthPainter = new LabyrinthPainter();
     private readonly navigator = new OrbNavigator3D();
 
@@ -71,7 +70,10 @@ export class OrbBotRenderer implements PetRenderer {
 
     private gameBlend = 0;
 
-    constructor(private readonly layout: HabitatLayout) {
+    constructor(
+        private readonly layout: HabitatLayout,
+        private readonly propPainter: HabitatPropPainter
+    ) {
         this.activityChoreographer = new OrbActivityChoreographer(this.propPainter, this.layout);
         this.enclosurePainter = new HabitatEnclosurePainter(this.layout);
     }
@@ -181,6 +183,7 @@ export class OrbBotRenderer implements PetRenderer {
             activity: snapshot.activity.type,
             isCharging: snapshot.charging,
             audioLevel: snapshot.activity.type === OrbActivity.JAMMING ? 0.85 : 0.15,
+            audioBands: snapshot.audioBands
         };
 
         if (!snapshot.activeGame || this.gameBlend < 0.98) {
@@ -200,8 +203,7 @@ export class OrbBotRenderer implements PetRenderer {
                 activePoiId,
                 snapshot.activity.type,
             );
-            // Z-sorted props behind the orb (prop.z <= hab.z)
-            this.propPainter.drawBehindOrb(ctx, hab.z, propRenderCtx);
+            this.propPainter.drawBackdropProps(ctx, propRenderCtx);
             ctx.restore();
         }
 
@@ -297,8 +299,7 @@ export class OrbBotRenderer implements PetRenderer {
         ctx.restore();
 
         if (!snapshot.activeGame) {
-            // Z-sorted props in front of the orb (prop.z > hab.z)
-            this.propPainter.drawInFrontOfOrb(ctx, hab.z, propRenderCtx);
+            this.propPainter.drawActiveOverlays(ctx, propRenderCtx);
 
             this.enclosurePainter.drawForegroundGlass(
                 ctx,

@@ -6,11 +6,16 @@ import { Trigger, type TriggerPayload } from "../contracts/Trigger";
 import { HabitatLayout } from "../models/HabitatLayout";
 import type { StatVector } from "../models/StatVector";
 
+export type PropHitTestFn = (normX: number, normY: number, cameraX: number) => string | null;
+
 export class PropInteractBehavior implements ActivityBehavior {
     readonly id = CoreActivity.INTERACTING;
     readonly label = "Interacting";
 
-    constructor(private readonly layout = new HabitatLayout()) {}
+    constructor(
+        private readonly layout: HabitatLayout,
+        private readonly hitTestPoi?: PropHitTestFn,
+    ) { }
 
     getWeight(ctx: ActivityContext): number {
         const validMood =
@@ -42,23 +47,31 @@ export class PropInteractBehavior implements ActivityBehavior {
         }
 
         const camX = payload.cameraX ?? 0;
-        const tappedPoi = this.layout.findNearestLandmark(
-            payload.x,
-            payload.y,
-            DISPLAY_WIDTH,
-            DISPLAY_HEIGHT,
-            72,
-            camX,
-        );
+        const hitPoiId = this.hitTestPoi
+            ? this.hitTestPoi(payload.x, payload.y, camX)
+            : this.layout.findNearestLandmark(
+                payload.x,
+                payload.y,
+                DISPLAY_WIDTH,
+                DISPLAY_HEIGHT,
+                72,
+                camX,
+            )?.id ?? null;
 
+        if (!hitPoiId) {
+            return null;
+        }
+
+        const tappedPoi = this.layout.getById(hitPoiId);
         if (!tappedPoi) {
             return null;
         }
 
+        // User explicitly tapped a prop -> high responsiveness unless very stubborn
         const interestChance =
             current === CoreActivity.INTERACTING || current === CoreActivity.INVESTIGATING
-                ? Math.max(0.45, 0.96 - ctx.independence * 0.25)
-                : Math.max(0.35, 0.90 - ctx.independence * 0.35);
+                ? Math.max(0.65, 0.98 - ctx.independence * 0.15)
+                : Math.max(0.55, 0.95 - ctx.independence * 0.25);
 
         if (Math.random() > interestChance) {
             return null;

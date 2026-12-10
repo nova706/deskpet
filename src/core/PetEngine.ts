@@ -222,6 +222,8 @@ export class PetEngine {
         const battery = hal.getBattery();
         const charging = hal.isCharging();
 
+        const audioBands = hal.getAudioBands?.() ?? [noise, noise * 0.85, noise * 0.7, noise * 0.5];
+
         if (isMusic) {
             this.sustainedMusicMs += dtMs;
         } else {
@@ -446,6 +448,9 @@ export class PetEngine {
             charging,
             lowBattery: battery < 0.15 && !charging,
             activeGame: activeGame ? activeGame.getState() : null,
+            audioBands,
+            noiseLevel: noise,
+            isMusic
         };
     }
 

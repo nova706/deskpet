@@ -3,6 +3,8 @@ export interface AudioAnalysis {
     readonly noiseLevel: number;
     /** True when steady rhythm + continuous audio continuity indicates music */
     readonly isMusic: boolean;
+    /** Normalized 4-band FFT levels [bass, lowMid, mid, high] in 0..1 for live equalizer bars */
+    readonly bands: readonly [number, number, number, number];
 }
 
 export class MicAudioAnalyzer {
@@ -79,7 +81,7 @@ export class MicAudioAnalyzer {
 
     analyze(): AudioAnalysis {
         if (!this.analyser || !this.timeData || !this.freqData || !this.audioCtx) {
-            return { noiseLevel: 0, isMusic: false };
+            return { noiseLevel: 0, isMusic: false, bands: [0, 0, 0, 0] };
         }
 
         const now = performance.now();
@@ -151,7 +153,15 @@ export class MicAudioAnalyzer {
 
         const isMusic = hasSignal && this.activeFrameRatio > 0.68 && hasMusicalPattern;
 
-        return { noiseLevel, isMusic };
+        const subBass = this.averageBandEnergy(40, 140, binHz);
+        const bands: readonly [number, number, number, number] = [
+            Math.min(1, Math.pow(subBass * 1.35, 0.85)),
+            Math.min(1, Math.pow(lowMidEnergy * 1.4, 0.85)),
+            Math.min(1, Math.pow(vocalEnergy * 1.5, 0.85)),
+            Math.min(1, Math.pow(highEnergy * 1.65, 0.85)),
+        ];
+
+        return { noiseLevel, isMusic, bands };
     }
 
 

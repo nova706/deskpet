@@ -70,6 +70,14 @@ export class BrowserHal implements HardwareHAL {
         return this.musicSimulated;
     }
 
+    getAudioBands(): readonly [number, number, number, number] {
+        if (this.mic.isActive) {
+            const analysis = this.mic.analyze();
+            return analysis.bands;
+        }
+        return [0, 0, 0, 0];
+    }
+
     async enableMicrophone(): Promise<boolean> {
         return this.mic.start();
     }
