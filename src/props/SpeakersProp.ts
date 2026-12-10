@@ -1,13 +1,13 @@
-import { OrbActivity } from "../../activities/OrbActivityIds";
-import type { ActivityChoreography } from "../OrbActivityChoreographer";
+import { OrbActivity } from "../pets/orb-bot/activities/OrbActivityIds";
+import type { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityChoreographer";
 import {
     PROP_PALETTE,
     type AtmosphereLightSource,
     type HabitatProp,
     type PropInteractionContext,
     type PropRenderContext,
-} from "./HabitatProp";
-import { drawSvgLayers, type SvgPathLayer } from "./SvgPathRenderer";
+} from "../pets/orb-bot/render/props/HabitatProp";
+import { drawSvgLayers, type SvgPathLayer } from "../core/habitat/SvgPathRenderer";
 
 const STEREO_VIEWBOX = { w: 236, h: 158 } as const;
 

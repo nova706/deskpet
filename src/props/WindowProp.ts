@@ -1,12 +1,12 @@
-import type { ActivityChoreography } from "../OrbActivityChoreographer";
+import type { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityChoreographer";
 import {
     AtmosphereLightSource,
     PROP_PALETTE,
     type HabitatProp,
     type PropInteractionContext,
     type PropRenderContext,
-} from "./HabitatProp";
-import { drawSvgLayers, getCompiledPath, type SvgPathLayer } from "./SvgPathRenderer";
+} from "../pets/orb-bot/render/props/HabitatProp";
+import { drawSvgLayers, getCompiledPath, type SvgPathLayer } from "../core/habitat/SvgPathRenderer";
 
 // Wide panoramic observation bay viewBox (3 tall chamfered station ports)
 const WINDOW_VIEWBOX = { w: 840, h: 280 } as const;

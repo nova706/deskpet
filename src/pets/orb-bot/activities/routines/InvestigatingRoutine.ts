@@ -1,5 +1,5 @@
 import { Emotion } from "../../../../core/contracts/Emotion";
-import { screenTapToInteriorPoint, type HabitatPoi } from "../../../../core/models/HabitatLayout";
+import { screenTapToInteriorPoint, type HabitatPoi } from "../../../../core/habitat/HabitatLayout";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbEmoteType } from "../../render/OrbPoseCatalog";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";

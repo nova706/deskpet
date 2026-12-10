@@ -1,5 +1,5 @@
 import { ActivityId, CoreActivity } from "../../../core/contracts/Activity";
-import { HabitatLayout, projectEnclosurePoint, ROOM_HALF_WIDTH } from "../../../core/models/HabitatLayout";
+import { HabitatLayout, projectEnclosurePoint, ROOM_HALF_WIDTH } from "../../../core/habitat/HabitatLayout";
 import { OrbActivity } from "../activities/OrbActivityIds";
 
 export interface GlassRipple {

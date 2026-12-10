@@ -1,12 +1,12 @@
-import type { ActivityChoreography } from "../OrbActivityChoreographer";
+import type { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityChoreographer";
 import {
     PROP_PALETTE,
     type AtmosphereLightSource,
     type HabitatProp,
     type PropInteractionContext,
     type PropRenderContext,
-} from "./HabitatProp";
-import { drawSvgLayers, type SvgPathLayer } from "./SvgPathRenderer";
+} from "../pets/orb-bot/render/props/HabitatProp";
+import { drawSvgLayers, type SvgPathLayer } from "../core/habitat/SvgPathRenderer";
 
 const HOLO_VIEWBOX = { w: 220, h: 190 } as const;
 

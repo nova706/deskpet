@@ -16,7 +16,7 @@ import { OrbLabyrinthGame } from "./games/OrbLabyrinthGame";
 import { createOrbBotHabitatLayout } from "./OrbBotHabitatLayout";
 import { OrbBotRenderer } from "./OrbBotRenderer";
 import { OrbBotTuning } from "./OrbBotTuning";
-import { HabitatPropPainter } from "./render/HabitatPropPainter";
+import { HabitatPropPainter } from "../../core/habitat/HabitatPropPainter";
 
 export class OrbBotCartridge implements PetCartridge {
     readonly id = "orb-bot";

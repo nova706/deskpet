@@ -1,4 +1,4 @@
-import { HabitatLayout, type HabitatPoi } from "../../core/models/HabitatLayout";
+import { HabitatLayout, type HabitatPoi } from "../../core/habitat/HabitatLayout";
 
 export const ORB_BOT_HABITAT_POIS: readonly HabitatPoi[] = [
     // --- SLEEPING & CHARGING DOCKS ---

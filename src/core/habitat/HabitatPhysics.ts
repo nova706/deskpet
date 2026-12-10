@@ -1,5 +1,5 @@
 import type { HabitatSnapshot } from "../contracts/EngineSnapshot";
-import { ROOM_HALF_WIDTH } from "./HabitatLayout";
+import { ROOM_HALF_WIDTH } from "../habitat/HabitatLayout";
 
 export interface Vec3 {
     x: number;

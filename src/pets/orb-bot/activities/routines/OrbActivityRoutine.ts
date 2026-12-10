@@ -1,6 +1,6 @@
 import type { EngineSnapshot } from "../../../../core/contracts/EngineSnapshot";
 import type { HabitatController } from "../../../../core/contracts/PetRenderer";
-import type { HabitatLayout } from "../../../../core/models/HabitatLayout";
+import type { HabitatLayout } from "../../../../core/habitat/HabitatLayout";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbNavigator3D } from "../../render/OrbNavigator3D";
 

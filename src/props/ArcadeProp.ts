@@ -1,12 +1,12 @@
-import type { ActivityChoreography } from "../OrbActivityChoreographer";
+import type { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityChoreographer";
 import {
     AtmosphereLightSource,
     PROP_PALETTE,
     type HabitatProp,
     type PropInteractionContext,
     type PropRenderContext,
-} from "./HabitatProp";
-import { drawSvgLayers, getCompiledPath, type SvgPathLayer } from "./SvgPathRenderer";
+} from "../pets/orb-bot/render/props/HabitatProp";
+import { drawSvgLayers, getCompiledPath, type SvgPathLayer } from "../core/habitat/SvgPathRenderer";
 
 const ARCADE_VIEWBOX = { w: 120, h: 200 } as const;
 

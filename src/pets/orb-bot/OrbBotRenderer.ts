@@ -3,12 +3,12 @@ import type { EngineSnapshot } from "../../core/contracts/EngineSnapshot";
 import { DISPLAY_HEIGHT, DISPLAY_WIDTH } from "../../core/contracts/HardwareHAL";
 import type { HabitatController, PetRenderer } from "../../core/contracts/PetRenderer";
 import { Trigger } from "../../core/contracts/Trigger";
-import { HABITAT_STAGE, HabitatLayout, projectEnclosurePoint } from "../../core/models/HabitatLayout";
+import { HABITAT_STAGE, HabitatLayout, projectEnclosurePoint } from "../../core/habitat/HabitatLayout";
 import { OrbActivity } from "./activities/OrbActivityIds";
 import { LabyrinthPainter } from "./games/LabyrinthPainter";
-import { HabitatAtmospherePainter } from "./render/HabitatAtmospherePainter";
-import { HabitatEnclosurePainter } from "./render/HabitatEnclosurePainter";
-import { HabitatPropPainter } from "./render/HabitatPropPainter";
+import { HabitatAtmospherePainter } from "../../core/habitat/HabitatAtmospherePainter";
+import { HabitatEnclosurePainter } from "../../core/habitat/HabitatEnclosurePainter";
+import { HabitatPropPainter } from "../../core/habitat/HabitatPropPainter";
 import {
     OrbActivityChoreographer,
     type ActivityChoreography,

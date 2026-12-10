@@ -1,4 +1,4 @@
-import { ROOM_HALF_WIDTH } from "../../../../core/models/HabitatLayout";
+import { ROOM_HALF_WIDTH } from "../../../../core/habitat/HabitatLayout";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 

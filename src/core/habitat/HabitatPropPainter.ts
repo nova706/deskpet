@@ -1,11 +1,11 @@
-import { projectEnclosurePoint } from "../../../core/models/HabitatLayout";
-import { ArcadeProp } from "./props/ArcadeProp";
-import { BedProp } from "./props/BedProp";
-import { ChargerProp } from "./props/ChargerProp";
-import type { AtmosphereLightSource, HabitatProp, PropRenderContext } from "./props/HabitatProp";
-import { HoloTerminalProp } from "./props/HoloTerminalProp";
-import { SpeakersProp } from "./props/SpeakersProp";
-import { WindowProp } from "./props/WindowProp";
+import { projectEnclosurePoint } from "./HabitatLayout";
+import { ArcadeProp } from "../../props/ArcadeProp";
+import { BedProp } from "../../props/BedProp";
+import { ChargerProp } from "../../props/ChargerProp";
+import type { AtmosphereLightSource, HabitatProp, PropRenderContext } from "../../pets/orb-bot/render/props/HabitatProp";
+import { HoloTerminalProp } from "../../props/HoloTerminalProp";
+import { SpeakersProp } from "../../props/SpeakersProp";
+import { WindowProp } from "../../props/WindowProp";
 
 export function createDefaultLoftProps(): HabitatProp[] {
     return [

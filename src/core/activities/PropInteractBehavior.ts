@@ -3,7 +3,7 @@ import type { ActivityActivation, ActivityBehavior, ActivityContext } from "../c
 import { Emotion } from "../contracts/Emotion";
 import { DISPLAY_HEIGHT, DISPLAY_WIDTH } from "../contracts/HardwareHAL";
 import { Trigger, type TriggerPayload } from "../contracts/Trigger";
-import { HabitatLayout } from "../models/HabitatLayout";
+import { HabitatLayout } from "../habitat/HabitatLayout";
 import type { StatVector } from "../models/StatVector";
 
 export type PropHitTestFn = (normX: number, normY: number, cameraX: number) => string | null;

@@ -1,5 +1,5 @@
 import { DISPLAY_WIDTH } from "../contracts/HardwareHAL";
-import { HABITAT_STAGE } from "./HabitatLayout";
+import { HABITAT_STAGE } from "../habitat/HabitatLayout";
 
 export type CameraMode = "AUTO_FOLLOW" | "MANUAL_PAN" | "IDLE_HOLD";
 

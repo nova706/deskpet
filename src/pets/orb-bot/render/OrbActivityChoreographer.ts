@@ -1,7 +1,7 @@
 import type { ActivityId } from "../../../core/contracts/Activity";
 import type { EngineSnapshot } from "../../../core/contracts/EngineSnapshot";
 import type { HabitatController } from "../../../core/contracts/PetRenderer";
-import { HabitatLayout } from "../../../core/models/HabitatLayout";
+import { HabitatLayout } from "../../../core/habitat/HabitatLayout";
 import type { Vec3 } from "../../../core/models/HabitatPhysics";
 import { OrbActivity } from "../activities/OrbActivityIds";
 import { AskToPlayRoutine } from "../activities/routines/AskToPlayRoutine";
@@ -15,7 +15,7 @@ import { SleepingRoutine } from "../activities/routines/SleepingRoutine";
 import { SulkingRoutine } from "../activities/routines/SulkingRoutine";
 import { TantrumRoutine } from "../activities/routines/TantrumRoutine";
 import { ZoomiesRoutine } from "../activities/routines/ZoomiesRoutine";
-import { HabitatPropPainter } from "./HabitatPropPainter";
+import { HabitatPropPainter } from "../../../core/habitat/HabitatPropPainter";
 import type { OrbNavigator3D } from "./OrbNavigator3D";
 import type { OrbEmoteType } from "./OrbPoseCatalog";
 

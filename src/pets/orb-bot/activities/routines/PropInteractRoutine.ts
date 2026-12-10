@@ -1,6 +1,6 @@
 import type { InteractionStep } from "../../../../core/contracts/Activity";
-import { computeInteractionStance, type HabitatPoi } from "../../../../core/models/HabitatLayout";
-import { HabitatPropPainter } from "../../render/HabitatPropPainter";
+import { computeInteractionStance, type HabitatPoi } from "../../../../core/habitat/HabitatLayout";
+import { HabitatPropPainter } from "../../../../core/habitat/HabitatPropPainter";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { HabitatProp, PropInteractionContext } from "../../render/props/HabitatProp";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";

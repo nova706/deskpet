@@ -1,4 +1,4 @@
-import type { HabitatPoi } from "../../../../core/models/HabitatLayout";
+import type { HabitatPoi } from "../../../../core/habitat/HabitatLayout";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 

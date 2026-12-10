@@ -1,13 +1,13 @@
-import { CoreActivity } from "../../../../core/contracts/Activity";
-import type { ActivityChoreography } from "../OrbActivityChoreographer";
+import { CoreActivity } from "../core/contracts/Activity";
+import type { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityChoreographer";
 import {
     PROP_PALETTE,
     type AtmosphereLightSource,
     type HabitatProp,
     type PropInteractionContext,
     type PropRenderContext,
-} from "./HabitatProp";
-import { drawSvgLayers, getCompiledPath, type SvgPathLayer } from "./SvgPathRenderer";
+} from "../pets/orb-bot/render/props/HabitatProp";
+import { drawSvgLayers, getCompiledPath, type SvgPathLayer } from "../core/habitat/SvgPathRenderer";
 
 const ALCOVE_VIEWBOX = { w: 136, h: 176 } as const;
 
