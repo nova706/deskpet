@@ -18,6 +18,7 @@ import { OrbEmoteDirector, type OrbKinematics } from "./render/OrbEmoteDirector"
 import { OrbEyePainter } from "./render/OrbEyePainter";
 import { OrbNavigator3D, type OrientationPose } from "./render/OrbNavigator3D";
 import { OrbPoseCatalog, type OrbEyePose } from "./render/OrbPoseCatalog";
+import { CYBER_LOFT_THEME, HabitatThemePalette } from "../../core/contracts/HabitatTheme";
 
 export class OrbBotRenderer implements PetRenderer {
     private readonly catalog = new OrbPoseCatalog();
@@ -74,10 +75,11 @@ export class OrbBotRenderer implements PetRenderer {
 
     constructor(
         private readonly layout: HabitatLayout,
-        private readonly propPainter: HabitatPropPainter
+        private readonly propPainter: HabitatPropPainter,
+        private readonly theme: HabitatThemePalette = CYBER_LOFT_THEME,
     ) {
         this.activityChoreographer = new OrbActivityChoreographer(this.propPainter, this.layout);
-        this.enclosurePainter = new HabitatEnclosurePainter(this.layout);
+        this.enclosurePainter = new HabitatEnclosurePainter(this.layout, this.theme);
     }
 
     update(dtSec: number, snapshot: EngineSnapshot, habitat?: HabitatController): void {
@@ -161,7 +163,7 @@ export class OrbBotRenderer implements PetRenderer {
         height: number,
         snapshot: EngineSnapshot,
     ): void {
-        ctx.fillStyle = "#080b12";
+        ctx.fillStyle = this.theme.backdropFill;
         ctx.fillRect(0, 0, width, height);
 
         const hab = snapshot.habitat;

@@ -7,12 +7,12 @@ import type { MiniGame } from "./contracts/MiniGame";
 import type { PersonalityTuning, StatKey } from "./contracts/PersonalityTuning";
 import { Trigger, type TriggerPayload } from "./contracts/Trigger";
 import { ActivityDirector } from "./models/ActivityDirector";
-import { HabitatCamera } from "./models/HabitatCamera";
 import { HABITAT_STAGE, projectEnclosurePoint } from "./habitat/HabitatLayout";
-import { HabitatPhysics } from "./models/HabitatPhysics";
 import { STAT_KEYS, StatVector } from "./models/StatVector";
 import { GESTURE_TUNING, TouchGestureRecognizer } from "./models/TouchGestureRecognizer";
 import { TriggerCatalog } from "./models/TriggerCatalog";
+import { HabitatPhysics } from "./habitat/HabitatPhysics";
+import { HabitatCamera } from "./habitat/HabitatCamera";
 
 export class PetEngine {
     private readonly rawStats = new StatVector();

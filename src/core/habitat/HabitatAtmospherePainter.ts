@@ -1,5 +1,5 @@
 import { projectEnclosurePoint, ROOM_HALF_WIDTH } from "./HabitatLayout";
-import { ATMOSPHERE_CONFIG, PROP_PALETTE, type AtmosphereLightSource } from "../../pets/orb-bot/render/props/HabitatProp";
+import { ATMOSPHERE_CONFIG, AtmosphereLightSource, PROP_PALETTE } from "../contracts/HabitatProp";
 
 interface DustMote {
     x: number;

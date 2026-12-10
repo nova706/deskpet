@@ -2,7 +2,7 @@ import type { ActivityId } from "../../../core/contracts/Activity";
 import type { EngineSnapshot } from "../../../core/contracts/EngineSnapshot";
 import type { HabitatController } from "../../../core/contracts/PetRenderer";
 import { HabitatLayout } from "../../../core/habitat/HabitatLayout";
-import type { Vec3 } from "../../../core/models/HabitatPhysics";
+import { Vec3 } from "../../../core/habitat/HabitatPhysics";
 import { OrbActivity } from "../activities/OrbActivityIds";
 import { AskToPlayRoutine } from "../activities/routines/AskToPlayRoutine";
 import { AtGlassRoutine } from "../activities/routines/AtGlassRoutine";

@@ -1,6 +1,6 @@
-import { ActivityId, CoreActivity } from "../../../core/contracts/Activity";
-import { HabitatLayout, projectEnclosurePoint, ROOM_HALF_WIDTH } from "../../../core/habitat/HabitatLayout";
-import { OrbActivity } from "../activities/OrbActivityIds";
+import { CoreActivity, type ActivityId } from "../contracts/Activity";
+import { CYBER_LOFT_THEME, type HabitatThemePalette } from "../contracts/HabitatTheme";
+import { HabitatLayout, projectEnclosurePoint, ROOM_HALF_WIDTH } from "./HabitatLayout";
 
 export interface GlassRipple {
     x: number;
@@ -19,6 +19,7 @@ export class HabitatEnclosurePainter {
 
     constructor(
         private readonly layout: HabitatLayout,
+        private readonly theme: HabitatThemePalette = CYBER_LOFT_THEME,
     ) { }
 
     spawnTapRipple(screenX: number, screenY: number, isKnock = false): void {
@@ -54,12 +55,12 @@ export class HabitatEnclosurePainter {
         depthScale: number,
         accentColor: string,
         activePoiId?: string,
-        currentActivity: ActivityId = CoreActivity.NONE,
+        _currentActivity: ActivityId = CoreActivity.NONE,
     ): void {
         this.drawFourthWallRoom(ctx, width, height, cameraX);
 
         if (this.showLandmarks) {
-            this.drawLandmarks(ctx, width, height, cameraX, activePoiId, currentActivity);
+            this.drawLandmarks(ctx, width, height, cameraX, activePoiId);
         }
 
         // Grounding floor shadow directly below the orb at its exact Z floor plane
@@ -117,6 +118,7 @@ export class HabitatEnclosurePainter {
         cameraX: number,
     ): void {
         const hw = ROOM_HALF_WIDTH;
+        const t = this.theme;
 
         // Compute exact projected corners for Back Wall (z=0) and Front Glass (z=1) across the wide room
         const bTL = projectEnclosurePoint({ x: -hw, y: -1, z: 0 }, width, height, cameraX);
@@ -131,8 +133,8 @@ export class HabitatEnclosurePainter {
 
         // 1. Ceiling plane
         const ceilGrad = ctx.createLinearGradient(0, fTL.y, 0, bTL.y);
-        ceilGrad.addColorStop(0, "#0b101b");
-        ceilGrad.addColorStop(1, "#0f1624");
+        ceilGrad.addColorStop(0, t.ceilingTop);
+        ceilGrad.addColorStop(1, t.ceilingBottom);
         ctx.fillStyle = ceilGrad;
         ctx.beginPath();
         ctx.moveTo(fTL.x, fTL.y);
@@ -144,8 +146,8 @@ export class HabitatEnclosurePainter {
 
         // 2. Floor plane
         const floorGrad = ctx.createLinearGradient(0, bBL.y, 0, fBL.y);
-        floorGrad.addColorStop(0, "#101726");
-        floorGrad.addColorStop(1, "#182236");
+        floorGrad.addColorStop(0, t.floorTop);
+        floorGrad.addColorStop(1, t.floorBottom);
         ctx.fillStyle = floorGrad;
         ctx.beginPath();
         ctx.moveTo(bBL.x, bBL.y);
@@ -155,8 +157,8 @@ export class HabitatEnclosurePainter {
         ctx.closePath();
         ctx.fill();
 
-        // 3. Left & Right converging end-walls (visible when camera pans near ends)
-        ctx.fillStyle = "#0d1320";
+        // 3. Left & Right converging end-walls
+        ctx.fillStyle = t.sideWallFill;
         if (bTL.x > 0) {
             ctx.beginPath();
             ctx.moveTo(fTL.x, fTL.y);
@@ -178,14 +180,14 @@ export class HabitatEnclosurePainter {
 
         // 4. Back Wall (z = 0)
         const backGrad = ctx.createLinearGradient(0, bTL.y, 0, bBL.y);
-        backGrad.addColorStop(0, "#121a2b");
-        backGrad.addColorStop(1, "#162033");
+        backGrad.addColorStop(0, t.backWallTop);
+        backGrad.addColorStop(1, t.backWallBottom);
         ctx.fillStyle = backGrad;
         ctx.fillRect(bTL.x, bTL.y, bTR.x - bTL.x, bBL.y - bTL.y);
 
-        // Vertical architectural wall ribs along the back wall (gives crisp horizontal scroll cue)
+        // Vertical architectural wall ribs along the back wall
         ctx.save();
-        ctx.strokeStyle = "#1c2840";
+        ctx.strokeStyle = t.wallRibStroke;
         ctx.lineWidth = 1.5;
         const wallRibStep = 0.65;
         for (let wx = -hw + wallRibStep; wx < hw - 0.05; wx += wallRibStep) {
@@ -198,9 +200,9 @@ export class HabitatEnclosurePainter {
         }
         ctx.restore();
 
-        // 5. Perspective Floor Grid across the wide floor
+        // 5. Perspective Floor Grid
         ctx.save();
-        ctx.strokeStyle = "rgba(86, 156, 214, 0.14)";
+        ctx.strokeStyle = t.floorGridStroke;
         ctx.lineWidth = 1;
 
         const gridStep = 0.52;
@@ -226,9 +228,9 @@ export class HabitatEnclosurePainter {
         }
         ctx.restore();
 
-        // 6. Lo-Fi Architectural Seam Lines & Trim
+        // 6. Architectural Seam Lines & Trim
         ctx.save();
-        ctx.strokeStyle = "#263552";
+        ctx.strokeStyle = t.seamStroke;
         ctx.lineWidth = 1.5;
 
         // Back wall ceiling & floor seams
@@ -248,7 +250,7 @@ export class HabitatEnclosurePainter {
 
         // Subtle baseboard trim along back wall
         const baseY = bBL.y - (bBL.y - bTL.y) * 0.08;
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
+        ctx.strokeStyle = t.baseboardStroke;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(Math.max(0, bBL.x), baseY);
@@ -256,7 +258,7 @@ export class HabitatEnclosurePainter {
         ctx.stroke();
 
         // Screen-edge glass bezel frame
-        ctx.strokeStyle = "#1c273d";
+        ctx.strokeStyle = t.bezelStroke;
         ctx.lineWidth = 2;
         ctx.strokeRect(1, 1, width - 2, height - 2);
         ctx.restore();
@@ -267,70 +269,39 @@ export class HabitatEnclosurePainter {
         width: number,
         height: number,
         cameraX: number,
-        activePoiId?: string,
-        currentActivity: ActivityId = CoreActivity.NONE,
+        activeKey?: string,
     ): void {
-        const pois = this.layout.getAll();
-        for (const poi of pois) {
-            if (!poi.visibleLandmark) continue;
-
-            const proj = projectEnclosurePoint(poi.position, width, height, cameraX);
+        const props = this.layout.getProps();
+        for (const prop of props) {
+            const key = this.layout.getKeyForProp(prop);
+            const proj = projectEnclosurePoint({ x: prop.x, y: prop.y, z: prop.z }, width, height, cameraX);
             if (proj.x < -40 || proj.x > width + 40) continue;
 
-            const isFocused = poi.id === activePoiId;
+            const isFocused = key !== undefined && key === activeKey;
             const pulse = 0.5 + 0.5 * Math.sin(this.pulsePhase + proj.x * 0.02);
 
             ctx.save();
             ctx.translate(proj.x, proj.y);
 
-            if (poi.category === "SLEEP") {
-                const rx = 26 * proj.depthScale;
-                const ry = 8 * proj.depthScale;
-                const alpha = isFocused ? 0.35 : 0.14;
+            const r = (isFocused ? 6.5 : 4.2) * proj.depthScale;
+            const alpha = isFocused ? 0.55 : 0.16 + pulse * 0.06;
 
-                ctx.strokeStyle = `rgba(123, 104, 238, ${alpha})`;
-                ctx.lineWidth = isFocused ? 1.5 : 1;
-                ctx.beginPath();
-                ctx.ellipse(0, 12 * proj.depthScale, rx, ry, 0, 0, Math.PI * 2);
-                ctx.stroke();
-            } else if (poi.category === "JAM") {
-                const isJammingHere = isFocused && currentActivity === OrbActivity.JAMMING;
-                const baseR = 11 * proj.depthScale;
-                const alpha = isJammingHere ? 0.36 : 0.12;
+            ctx.strokeStyle = `rgba(104, 232, 255, ${alpha})`;
+            ctx.fillStyle = `rgba(104, 232, 255, ${alpha * 0.35})`;
+            ctx.lineWidth = isFocused ? 1.4 : 1;
 
-                ctx.strokeStyle = `rgba(82, 247, 184, ${alpha})`;
-                ctx.lineWidth = 1;
-                for (let ring = 0; ring < 2; ring++) {
-                    const expand = isJammingHere
-                        ? ((this.pulsePhase * 0.4 + ring * 0.5) % 1) * 14
-                        : ring * 6;
-                    ctx.beginPath();
-                    ctx.arc(0, 0, baseR + expand * proj.depthScale, 0, Math.PI * 2);
-                    ctx.stroke();
-                }
-            } else if (poi.category === "INVESTIGATE") {
-
-                const r = (isFocused ? 6.5 : 4.2) * proj.depthScale;
-                const alpha = isFocused ? 0.55 : 0.16 + pulse * 0.06;
-                ctx.strokeStyle = `rgba(104, 232, 255, ${alpha})`;
-                ctx.fillStyle = `rgba(104, 232, 255, ${alpha * 0.35})`;
-                ctx.lineWidth = isFocused ? 1.4 : 1;
-
-                ctx.beginPath();
-                ctx.moveTo(0, -r);
-                ctx.lineTo(r, 0);
-                ctx.lineTo(0, r);
-                ctx.lineTo(-r, 0);
-                ctx.closePath();
-                ctx.fill();
-                ctx.stroke();
-            }
-
+            ctx.beginPath();
+            ctx.moveTo(0, -r);
+            ctx.lineTo(r, 0);
+            ctx.lineTo(0, r);
+            ctx.lineTo(-r, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
             ctx.restore();
         }
     }
 
-    /** Drawn in front of the orb on the Z=1.0 glass plane */
     drawForegroundGlass(
         ctx: CanvasRenderingContext2D,
         width: number,
@@ -351,11 +322,13 @@ export class HabitatEnclosurePainter {
                 orbScreenY,
                 bloomRadius,
             );
+
             const alphaHex = Math.round(proximity * 26)
                 .toString(16)
                 .padStart(2, "0");
             bloom.addColorStop(0, accentColor + alphaHex);
             bloom.addColorStop(1, "rgba(0,0,0,0)");
+
             ctx.fillStyle = bloom;
             ctx.fillRect(0, 0, width, height);
         }
@@ -363,8 +336,10 @@ export class HabitatEnclosurePainter {
         for (const r of this.ripples) {
             const p = r.age / r.maxAge;
             const rings = r.isKnock ? [0, 0.22, 0.44] : [0];
+
             for (const delay of rings) {
                 const localP = (p - delay) / (1 - delay);
+
                 if (localP <= 0 || localP >= 1) continue;
 
                 const radius = (r.isKnock ? 48 : 28) * Math.sin(localP * (Math.PI / 2));

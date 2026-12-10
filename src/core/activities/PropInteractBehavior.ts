@@ -1,7 +1,10 @@
+import { ArcadeProp } from "../../props/ArcadeProp";
+import { BedProp } from "../../props/BedProp";
+import { SpeakersProp } from "../../props/SpeakersProp";
 import { CoreActivity, type ActivityId } from "../contracts/Activity";
 import type { ActivityActivation, ActivityBehavior, ActivityContext } from "../contracts/ActivityBehavior";
 import { Emotion } from "../contracts/Emotion";
-import { DISPLAY_HEIGHT, DISPLAY_WIDTH } from "../contracts/HardwareHAL";
+import type { HabitatProp } from "../contracts/HabitatProp";
 import { Trigger, type TriggerPayload } from "../contracts/Trigger";
 import { HabitatLayout } from "../habitat/HabitatLayout";
 import type { StatVector } from "../models/StatVector";
@@ -14,7 +17,7 @@ export class PropInteractBehavior implements ActivityBehavior {
 
     constructor(
         private readonly layout: HabitatLayout,
-        private readonly hitTestPoi?: PropHitTestFn,
+        private readonly hitTestSpot?: PropHitTestFn,
     ) { }
 
     getWeight(ctx: ActivityContext): number {
@@ -47,23 +50,13 @@ export class PropInteractBehavior implements ActivityBehavior {
         }
 
         const camX = payload.cameraX ?? 0;
-        const hitPoiId = this.hitTestPoi
-            ? this.hitTestPoi(payload.x, payload.y, camX)
-            : this.layout.findNearestLandmark(
-                payload.x,
-                payload.y,
-                DISPLAY_WIDTH,
-                DISPLAY_HEIGHT,
-                72,
-                camX,
-            )?.id ?? null;
-
-        if (!hitPoiId) {
+        const hitKey = this.hitTestSpot ? this.hitTestSpot(payload.x, payload.y, camX) : null;
+        if (!hitKey) {
             return null;
         }
 
-        const tappedPoi = this.layout.getById(hitPoiId);
-        if (!tappedPoi) {
+        const tappedSpot = this.layout.getByKey(hitKey);
+        if (!tappedSpot) {
             return null;
         }
 
@@ -78,14 +71,14 @@ export class PropInteractBehavior implements ActivityBehavior {
         }
 
         const durationMs = 5200 + Math.random() * 2200;
-        const followUp = this.resolveFollowUp(tappedPoi.id, ctx);
+        const followUp = this.resolveFollowUp(tappedSpot.prop, ctx);
 
         return {
             durationMs,
-            targetPoiId: tappedPoi.id,
+            targetPoiId: tappedSpot.key,
             interactionSteps: [
                 {
-                    poiId: tappedPoi.id,
+                    poiId: tappedSpot.key,
                     durationMs,
                     mode: "CASUAL",
                     followUpActivity: followUp?.activityId,
@@ -97,16 +90,20 @@ export class PropInteractBehavior implements ActivityBehavior {
     }
 
     createActivation(ctx: ActivityContext): ActivityActivation {
-        const poi = this.layout.pickRandom("INVESTIGATE");
+        const spot = this.layout.pickRandomProp();
+        if (!spot) {
+            return { durationMs: 3000 };
+        }
+
         const durationMs = 5500 + Math.random() * 2500;
-        const followUp = this.resolveFollowUp(poi.id, ctx);
+        const followUp = this.resolveFollowUp(spot.prop, ctx);
 
         return {
             durationMs,
-            targetPoiId: poi.id,
+            targetPoiId: spot.key,
             interactionSteps: [
                 {
-                    poiId: poi.id,
+                    poiId: spot.key,
                     durationMs,
                     mode: "CASUAL",
                     followUpActivity: followUp?.activityId,
@@ -133,17 +130,19 @@ export class PropInteractBehavior implements ActivityBehavior {
     }
 
     private resolveFollowUp(
-        poiId: string,
+        prop: HabitatProp | undefined,
         ctx: ActivityContext,
     ): { activityId: ActivityId; chance: number } | null {
-        if (poiId === "inv-arcade-screen" && ctx.stats.energy > 35 && ctx.emotion !== Emotion.MAD) {
+        if (!prop) return null;
+
+        if (prop instanceof ArcadeProp && ctx.stats.energy > 35 && ctx.emotion !== Emotion.MAD) {
             const socialBoost = ctx.stats.social < 55 ? 0.25 : 0;
             return { activityId: CoreActivity.ASK_TO_PLAY, chance: Math.min(0.85, 0.4 + socialBoost) };
         }
-        if (poiId === "inv-speaker-eq" && ctx.stats.energy > 35) {
+        if (prop instanceof SpeakersProp && ctx.stats.energy > 35) {
             return { activityId: "JAMMING", chance: 0.45 };
         }
-        if (poiId === "sleep-nest-main" && ctx.stats.energy < 60) {
+        if (prop instanceof BedProp && ctx.stats.energy < 60) {
             return { activityId: CoreActivity.SLEEPING, chance: 0.65 };
         }
         return null;

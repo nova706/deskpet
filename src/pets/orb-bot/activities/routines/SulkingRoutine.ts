@@ -1,9 +1,9 @@
-import type { HabitatPoi } from "../../../../core/habitat/HabitatLayout";
+import { ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 
 export class SulkingRoutine implements OrbActivityRoutine {
-    private activePoi: HabitatPoi | null = null;
+    private activeSpot: ResolvedSpot | null = null;
     private sulkSide = 1;
     private tuckedIn = false;
     private travelElapsed = 0;
@@ -12,9 +12,9 @@ export class SulkingRoutine implements OrbActivityRoutine {
         this.tuckedIn = false;
         this.travelElapsed = 0;
         ctx.navigator.setHopStyle("NONE");
-        this.activePoi = ctx.layout.pickRandom("SULK", this.activePoi?.id);
-        this.sulkSide = this.activePoi.position.x < 0 ? -1 : 1;
-        ctx.habitat?.setTarget(this.activePoi.position, 0.52);
+        this.activeSpot = ctx.layout.pickSpot([], "SULK", this.activeSpot?.key);
+        this.sulkSide = this.activeSpot.position.x < 0 ? -1 : 1;
+        ctx.habitat?.setTarget(this.activeSpot.position, 0.52);
         ctx.navigator.lookAt(this.sulkSide * 0.5, 0.25);
     }
 
@@ -23,7 +23,7 @@ export class SulkingRoutine implements OrbActivityRoutine {
             this.travelElapsed += ctx.dtSec;
             if (ctx.isAtTarget(0.14) || this.travelElapsed > 3.2) {
                 this.tuckedIn = true;
-                const look = this.activePoi?.lookAt ?? { yaw: this.sulkSide * 1.25, pitch: 0.35 };
+                const look = this.activeSpot?.lookAt ?? { yaw: this.sulkSide * 1.25, pitch: 0.35 };
                 ctx.navigator.lookAt(look.yaw, look.pitch);
             }
         }
@@ -41,6 +41,6 @@ export class SulkingRoutine implements OrbActivityRoutine {
     }
 
     getActivePoiId(): string | undefined {
-        return this.activePoi?.id;
+        return this.activeSpot?.key;
     }
 }

@@ -1,31 +1,16 @@
-import { projectEnclosurePoint } from "./HabitatLayout";
-import { ArcadeProp } from "../../props/ArcadeProp";
-import { BedProp } from "../../props/BedProp";
 import { ChargerProp } from "../../props/ChargerProp";
-import type { AtmosphereLightSource, HabitatProp, PropRenderContext } from "../../pets/orb-bot/render/props/HabitatProp";
-import { HoloTerminalProp } from "../../props/HoloTerminalProp";
-import { SpeakersProp } from "../../props/SpeakersProp";
-import { WindowProp } from "../../props/WindowProp";
-
-export function createDefaultLoftProps(): HabitatProp[] {
-    return [
-        // Back wall (z = 0..0.08)
-        new WindowProp("prop-window", "inv-window-view", -0.15, -0.05, 0.0),
-        new BedProp("prop-bed", "sleep-nest-main", 1.92, 0.16, 0.04),
-        new SpeakersProp("prop-speakers", "jam-speakers-front", 1.05, 1.0, 0.08),
-        // Wrap-around Holo-Terminal ring
-        new HoloTerminalProp("prop-holo-terminal", "inv-holo-terminal", -0.15, 1.0, 0.26),
-        // Side walls (mid-depth)
-        new ChargerProp("prop-charger", "sleep-charge-bay", -2.28, 1.0, 0.42),
-        new ArcadeProp("prop-arcade", "inv-arcade-screen", 2.34, 1.0, 0.46),
-    ];
-}
+import type {
+    AtmosphereLightSource,
+    HabitatProp,
+    PropRenderContext,
+} from "../contracts/HabitatProp";
+import { projectEnclosurePoint } from "./HabitatLayout";
 
 export class HabitatPropPainter {
     private timeSec = 0;
     private readonly sortedProps: HabitatProp[];
 
-    constructor(props: readonly HabitatProp[] = createDefaultLoftProps()) {
+    constructor(props: readonly HabitatProp[] = []) {
         // Static back-to-front painter sort so far props draw before nearer props
         this.sortedProps = [...props].sort((a, b) => a.z - b.z);
     }
@@ -34,39 +19,33 @@ export class HabitatPropPainter {
         this.timeSec += dtSec;
     }
 
-    getByPoiId(poiId: string): HabitatProp | undefined {
-        return this.sortedProps.find((p) => p.poiId === poiId);
-    }
-
-    /** Draws all habitat props behind the orb in fixed back-to-front order */
-    drawBackdropProps(ctx: CanvasRenderingContext2D, renderCtx: PropRenderContext): void {
-        for (const prop of this.sortedProps) {
-            this.renderProp(ctx, prop, renderCtx, false);
-        }
-    }
-
-    /** Draws only active interaction/docking overlays (e.g. front energy rings) on top of the orb */
-    drawActiveOverlays(ctx: CanvasRenderingContext2D, renderCtx: PropRenderContext): void {
-        for (const prop of this.sortedProps) {
-            if (!prop.drawActiveOverlay) continue;
-            const isFocused = renderCtx.activePoiId === prop.poiId;
-            if (!isFocused && !(prop.id === "prop-charger" && renderCtx.isCharging)) continue;
-            this.renderProp(ctx, prop, renderCtx, true);
-        }
-    }
-
     /** Collects active floor/wall bounce light sources from visible props */
     collectLightSources(renderCtx: PropRenderContext): AtmosphereLightSource[] {
         const lights: AtmosphereLightSource[] = [];
         for (const prop of this.sortedProps) {
             if (!prop.getLightSource) continue;
-            const isFocused = renderCtx.activePoiId === prop.poiId;
+            const isFocused = renderCtx.activeProp === prop;
             const source = prop.getLightSource(this.timeSec, isFocused, renderCtx);
             if (source) {
                 lights.push(source);
             }
         }
         return lights;
+    }
+
+    drawBackdropProps(ctx: CanvasRenderingContext2D, renderCtx: PropRenderContext): void {
+        for (const prop of this.sortedProps) {
+            this.renderProp(ctx, prop, renderCtx, false);
+        }
+    }
+
+    drawActiveOverlays(ctx: CanvasRenderingContext2D, renderCtx: PropRenderContext): void {
+        for (const prop of this.sortedProps) {
+            if (!prop.drawActiveOverlay) continue;
+            const isFocused = renderCtx.activeProp === prop;
+            if (!isFocused && !(prop instanceof ChargerProp && renderCtx.isCharging)) continue;
+            this.renderProp(ctx, prop, renderCtx, true);
+        }
     }
 
     /**
@@ -125,7 +104,7 @@ export class HabitatPropPainter {
         );
         if (proj.x < -380 || proj.x > renderCtx.width + 380) return;
 
-        const isFocused = renderCtx.activePoiId === prop.poiId;
+        const isFocused = renderCtx.activeProp === prop;
 
         ctx.save();
         ctx.translate(proj.x, proj.y);

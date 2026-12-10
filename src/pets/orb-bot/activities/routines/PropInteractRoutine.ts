@@ -1,16 +1,16 @@
 import type { InteractionStep } from "../../../../core/contracts/Activity";
-import { computeInteractionStance, type HabitatPoi } from "../../../../core/habitat/HabitatLayout";
+import type { HabitatProp, PropInteractionView } from "../../../../core/contracts/HabitatProp";
+import { computeInteractionStance, ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
 import { HabitatPropPainter } from "../../../../core/habitat/HabitatPropPainter";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
-import type { HabitatProp, PropInteractionContext } from "../../render/props/HabitatProp";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 
 export class PropInteractRoutine implements OrbActivityRoutine {
     private steps: readonly InteractionStep[] = [];
     private stepIndex = 0;
     private stepElapsedSec = 0;
-    private activePoi: HabitatPoi | null = null;
-    private activeProp: HabitatProp | undefined;
+    private activeSpot: ResolvedSpot | null = null;
+    private activeProp: HabitatProp<ActivityChoreography> | undefined;
     private baseLookAt = { yaw: 0, pitch: 0 };
     private arrived = false;
     private travelElapsedSec = 0;
@@ -25,8 +25,9 @@ export class PropInteractRoutine implements OrbActivityRoutine {
         } else if (ctx.snapshot.activity.targetPoiId) {
             this.steps = [{ poiId: ctx.snapshot.activity.targetPoiId, durationMs: 6000 }];
         } else {
-            const fallback = ctx.layout.pickRandom("INVESTIGATE");
-            this.steps = [{ poiId: fallback.id, durationMs: 6000 }];
+            const fallback = ctx.layout.pickRandomProp(this.activeSpot?.key) || ctx.layout.pickSpot([], "ROAM", this.activeSpot?.key);
+
+            this.steps = [{ poiId: fallback.key, durationMs: 6000 }];
         }
 
         this.stepIndex = 0;
@@ -35,15 +36,18 @@ export class PropInteractRoutine implements OrbActivityRoutine {
 
     update(ctx: RoutineContext): ActivityChoreography {
         const currentStep = this.steps[this.stepIndex];
-        if (!currentStep || !this.activePoi) {
+        if (!currentStep || !this.activeSpot) {
             return this.idleChoreography();
         }
 
-        const interactionCtx: PropInteractionContext = {
-            ...ctx,
+        const interactionView: PropInteractionView = {
+            dtSec: ctx.dtSec,
+            phase: ctx.phase,
+            vitality: ctx.vitality,
             mode: currentStep.mode ?? "CASUAL",
             stepElapsedSec: this.stepElapsedSec,
             baseLookAt: this.baseLookAt,
+            lookAt: (yaw: number, pitch: number) => ctx.navigator.lookAt(yaw, pitch),
         };
 
         if (!this.arrived) {
@@ -52,7 +56,7 @@ export class PropInteractRoutine implements OrbActivityRoutine {
                 this.arrived = true;
                 this.stepElapsedSec = 0;
                 this.fallbackParticleTimer = 1.8;
-                this.activeProp?.enterInteraction?.(interactionCtx);
+                this.activeProp?.enterInteraction?.(interactionView);
             } else {
                 return {
                     bounceY: 0,
@@ -75,32 +79,34 @@ export class PropInteractRoutine implements OrbActivityRoutine {
         }
 
         if (this.activeProp?.updateInteraction) {
-            return this.activeProp.updateInteraction(interactionCtx);
+            return this.activeProp.updateInteraction(interactionView);
         }
 
         return this.defaultInteraction(ctx);
     }
 
     getActivePoiId(): string | undefined {
-        return this.activePoi?.id;
+        return this.activeSpot?.key;
     }
 
     private beginCurrentStep(ctx: RoutineContext): void {
         const step = this.steps[this.stepIndex];
         if (!step) return;
 
-        this.activePoi = ctx.layout.getById(step.poiId) ?? null;
-        this.activeProp = this.propPainter.getByPoiId(step.poiId);
+        this.activeSpot = ctx.layout.getByKey(step.poiId) ?? null;
+        this.activeProp = this.propPainter.getByPoiId(step.poiId) as
+            | HabitatProp<ActivityChoreography>
+            | undefined;
         this.arrived = false;
         this.travelElapsedSec = 0;
         this.stepElapsedSec = 0;
 
-        if (!this.activePoi) return;
+        if (!this.activeSpot) return;
 
         const isUrgent = step.mode === "URGENT";
         ctx.navigator.setHopStyle(isUrgent ? "STOMP" : "BOUNCE");
 
-        const stance = computeInteractionStance(this.activePoi.position);
+        const stance = computeInteractionStance(this.activeSpot.position);
         this.baseLookAt = stance.lookAt;
 
         ctx.habitat?.setTarget(stance.position, isUrgent ? 1.45 : 0.95);

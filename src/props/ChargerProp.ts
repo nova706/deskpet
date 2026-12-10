@@ -3,9 +3,9 @@ import {
     PROP_PALETTE,
     type AtmosphereLightSource,
     type HabitatProp,
-    type PropInteractionContext,
+    type PropInteractionView,
     type PropRenderContext,
-} from "../pets/orb-bot/render/props/HabitatProp";
+} from "../core/contracts/HabitatProp";
 import { drawSvgLayers, type SvgPathLayer } from "../core/habitat/SvgPathRenderer";
 
 const CHARGER_VIEWBOX = { w: 148, h: 276 } as const;
@@ -87,8 +87,6 @@ export class ChargerProp implements HabitatProp {
     private tapFlash = 0;
 
     constructor(
-        public readonly id: string,
-        public readonly poiId: string,
         public readonly x: number,
         public readonly y: number,
         public readonly z: number,
@@ -114,7 +112,7 @@ export class ChargerProp implements HabitatProp {
         this.particleTimer = 1.8;
     }
 
-    updateInteraction(ctx: PropInteractionContext): ActivityChoreography {
+    updateInteraction(ctx: PropInteractionView): ActivityChoreography {
         this.particleTimer -= ctx.dtSec;
         let particleToSpawn: { symbol: string; color: string } | null = null;
         if (this.particleTimer <= 0) {

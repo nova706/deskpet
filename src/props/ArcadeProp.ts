@@ -3,9 +3,9 @@ import {
     AtmosphereLightSource,
     PROP_PALETTE,
     type HabitatProp,
-    type PropInteractionContext,
+    type PropInteractionView,
     type PropRenderContext,
-} from "../pets/orb-bot/render/props/HabitatProp";
+} from "../core/contracts/HabitatProp";
 import { drawSvgLayers, getCompiledPath, type SvgPathLayer } from "../core/habitat/SvgPathRenderer";
 
 const ARCADE_VIEWBOX = { w: 120, h: 200 } as const;
@@ -113,8 +113,6 @@ export class ArcadeProp implements HabitatProp {
     private tapFlash = 0;
 
     constructor(
-        public readonly id: string,
-        public readonly poiId: string,
         public readonly x: number,
         public readonly y: number,
         public readonly z: number,
@@ -126,7 +124,7 @@ export class ArcadeProp implements HabitatProp {
         this.particleTimer = 1.4;
     }
 
-    updateInteraction(ctx: PropInteractionContext): ActivityChoreography {
+    updateInteraction(ctx: PropInteractionView): ActivityChoreography {
         this.particleTimer -= ctx.dtSec;
         let particleToSpawn: { symbol: string; color: string } | null = null;
         if (this.particleTimer <= 0) {

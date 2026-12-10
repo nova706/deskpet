@@ -3,9 +3,9 @@ import {
     PROP_PALETTE,
     type AtmosphereLightSource,
     type HabitatProp,
-    type PropInteractionContext,
+    type PropInteractionView,
     type PropRenderContext,
-} from "../pets/orb-bot/render/props/HabitatProp";
+} from "../core/contracts/HabitatProp";
 import { drawSvgLayers, type SvgPathLayer } from "../core/habitat/SvgPathRenderer";
 
 const HOLO_VIEWBOX = { w: 220, h: 190 } as const;
@@ -57,8 +57,6 @@ export class HoloTerminalProp implements HabitatProp {
     private tapFlash = 0;
 
     constructor(
-        public readonly id: string,
-        public readonly poiId: string,
         public readonly x: number,
         public readonly y: number,
         public readonly z: number,
@@ -83,12 +81,12 @@ export class HoloTerminalProp implements HabitatProp {
         this.particleTimer = 1.6;
     }
 
-    updateInteraction(ctx: PropInteractionContext): ActivityChoreography {
+    updateInteraction(ctx: PropInteractionView): ActivityChoreography {
         const urgent = ctx.mode === "URGENT";
         const scanSpeed = urgent ? 3.2 : 1.3;
         const scanOffset = Math.sin(ctx.phase * scanSpeed) * 0.32;
 
-        ctx.navigator.lookAt(
+        ctx.lookAt(
             ctx.baseLookAt.yaw + scanOffset,
             ctx.baseLookAt.pitch + Math.cos(ctx.phase * 1.7) * 0.08,
         );

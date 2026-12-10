@@ -1,12 +1,12 @@
 import type { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityChoreographer";
-import {
-    AtmosphereLightSource,
-    PROP_PALETTE,
-    type HabitatProp,
-    type PropInteractionContext,
-    type PropRenderContext,
-} from "../pets/orb-bot/render/props/HabitatProp";
 import { drawSvgLayers, getCompiledPath, type SvgPathLayer } from "../core/habitat/SvgPathRenderer";
+import { 
+    PROP_PALETTE,
+    type AtmosphereLightSource,
+    type HabitatProp,
+    type PropInteractionView,
+    type PropRenderContext
+} from "../core/contracts/HabitatProp";
 
 // Wide panoramic observation bay viewBox (3 tall chamfered station ports)
 const WINDOW_VIEWBOX = { w: 840, h: 280 } as const;
@@ -58,8 +58,6 @@ export class WindowProp implements HabitatProp {
     private tapFlash = 0;
 
     constructor(
-        public readonly id: string,
-        public readonly poiId: string,
         public readonly x: number,
         public readonly y: number,
         public readonly z: number,
@@ -67,9 +65,9 @@ export class WindowProp implements HabitatProp {
 
     onTap(): void { this.tapFlash = 1; }
 
-    updateInteraction(ctx: PropInteractionContext): ActivityChoreography {
+    updateInteraction(ctx: PropInteractionView): ActivityChoreography {
         const gazeDrift = Math.sin(ctx.phase * 0.9) * 0.16;
-        ctx.navigator.lookAt(
+        ctx.lookAt(
             ctx.baseLookAt.yaw + gazeDrift,
             ctx.baseLookAt.pitch + Math.cos(ctx.phase * 0.7) * 0.06,
         );

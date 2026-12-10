@@ -1,11 +1,11 @@
 import { Emotion } from "../../../../core/contracts/Emotion";
-import { screenTapToInteriorPoint, type HabitatPoi } from "../../../../core/habitat/HabitatLayout";
+import { ResolvedSpot, screenTapToInteriorPoint } from "../../../../core/habitat/HabitatLayout";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbEmoteType } from "../../render/OrbPoseCatalog";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 
 export class InvestigatingRoutine implements OrbActivityRoutine {
-    private activePoi: HabitatPoi | null = null;
+    private activeSpot: ResolvedSpot | null = null;
     private waypointTimer = 0;
     private particleTimer = 1.2;
 
@@ -15,11 +15,11 @@ export class InvestigatingRoutine implements OrbActivityRoutine {
         this.waypointTimer = nextDwellSec;
 
         const requestedPoi = ctx.snapshot.activity.targetPoiId
-            ? ctx.layout.getById(ctx.snapshot.activity.targetPoiId)
+            ? ctx.layout.getByKey(ctx.snapshot.activity.targetPoiId)
             : undefined;
 
         if (requestedPoi) {
-            this.activePoi = requestedPoi;
+            this.activeSpot = requestedPoi;
             ctx.habitat?.setTarget(requestedPoi.position, moveSpeed);
             const look = requestedPoi.lookAt ?? this.computeWallFacingGaze(requestedPoi.position.x, requestedPoi.position.y, requestedPoi.position.z);
             ctx.navigator.lookAt(look.yaw, look.pitch);
@@ -28,7 +28,7 @@ export class InvestigatingRoutine implements OrbActivityRoutine {
             ctx.snapshot.activity.focusX !== undefined &&
             ctx.snapshot.activity.focusY !== undefined
         ) {
-            this.activePoi = null;
+            this.activeSpot = null;
             const camX = ctx.snapshot.triggerPayload?.cameraX ?? ctx.snapshot.habitat.cameraX;
             const target = screenTapToInteriorPoint(
                 ctx.snapshot.activity.focusX,
@@ -89,17 +89,17 @@ export class InvestigatingRoutine implements OrbActivityRoutine {
     }
 
     getActivePoiId(): string | undefined {
-        return this.activePoi?.id;
+        return this.activeSpot?.key;
     }
 
     private pickRandomPoi(ctx: RoutineContext, moveSpeed: number, dwellSec: number): void {
         this.waypointTimer = dwellSec;
-        this.activePoi = ctx.layout.pickRandom("INVESTIGATE", this.activePoi?.id);
-        ctx.habitat?.setTarget(this.activePoi.position, moveSpeed);
-        const look = this.activePoi.lookAt ?? this.computeWallFacingGaze(
-            this.activePoi.position.x,
-            this.activePoi.position.y,
-            this.activePoi.position.z,
+        this.activeSpot = ctx.layout.pickRandomProp(this.activeSpot?.key) || ctx.layout.pickSpot([], "ROAM", this.activeSpot?.key);
+        ctx.habitat?.setTarget(this.activeSpot.position, moveSpeed);
+        const look = this.activeSpot.lookAt ?? this.computeWallFacingGaze(
+            this.activeSpot.position.x,
+            this.activeSpot.position.y,
+            this.activeSpot.position.z,
         );
         ctx.navigator.lookAt(look.yaw, look.pitch);
     }

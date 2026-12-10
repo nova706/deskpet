@@ -1,18 +1,23 @@
+import type { HabitatProp, PropConstructor } from "../contracts/HabitatProp";
 import type { Vec3 } from "./HabitatPhysics";
 
-export type PoiCategory = "SLEEP" | "JAM" | "INVESTIGATE" | "SULK" | "ROAM";
+export type OpenSpotKind = "SLEEP" | "JAM" | "SULK" | "ROAM";
 
-export interface HabitatPoi {
-    readonly id: string;
-    readonly category: PoiCategory;
+export interface OpenSpot {
+    readonly kind: OpenSpotKind;
     readonly position: Vec3;
-    /** Optional gaze direction [yaw, pitch] when inspecting or resting at this spot */
-    readonly lookAt?: { yaw: number; pitch: number };
-    /** Whether to render a subtle visual landmark in the enclosure */
-    readonly visibleLandmark?: boolean;
+    readonly lookAt?: { readonly yaw: number; readonly pitch: number };
 }
 
-/** Centralized tunable constants for 1-point fourth-wall stage geometry & orb sizing */
+export interface ResolvedSpot {
+    /** Serializable key for EngineSnapshot (e.g. "prop:0" or "spot:2") */
+    readonly key: string;
+    readonly position: Vec3;
+    readonly prop?: HabitatProp;
+    readonly lookAt?: { readonly yaw: number; readonly pitch: number };
+}
+
+/** Centralized tunable constants for 1-point fourth-wall stage geometry & pet sizing */
 export const HABITAT_STAGE = {
     /** Room half-width in normalized world units (1.0 = half viewport at z=1) */
     ROOM_HALF_WIDTH: 2.6,
@@ -20,9 +25,9 @@ export const HABITAT_STAGE = {
     VIEWPORT_FILL: 0.88,
     /** Projected size ratio of back wall (z=0) relative to front glass (z=1) */
     BACK_WALL_SPREAD: 0.54,
-    /** Orb scale multiplier at the back wall (z=0) */
+    /** Pet scale multiplier at the back wall (z=0) */
     MIN_DEPTH_SCALE: 0.36,
-    /** Base orb radius fraction of min(width, height) at front glass (z=1) — sized so orb fits inside props */
+    /** Base pet radius fraction of min(width, height) at front glass (z=1) — sized so pet fits inside props */
     ORB_BASE_RADIUS_RATIO: 0.155,
 } as const;
 
@@ -34,9 +39,9 @@ export interface InteractionStance {
 }
 
 export const INTERACTION_STANCE_TUNING = {
-    /** Horizontal offset (world units) beside a prop so the orb stands cleanly next to it */
+    /** Horizontal offset (world units) beside a prop so the pet stands cleanly next to it */
     SIDE_OFFSET_X: 0.42,
-    /** Minimum forward clearance (z) from the back wall so the orb never clips into wall props */
+    /** Minimum forward clearance (z) from the back wall so the pet never clips into wall props */
     MIN_INTERACT_Z: 0.24,
     /** Depth offset in front of back-wall props */
     FRONT_CLEARANCE_Z: 0.16,
@@ -45,7 +50,7 @@ export const INTERACTION_STANCE_TUNING = {
 } as const;
 
 /**
- * Dynamically computes where the orb should hover and look when interacting with a stage POI,
+ * Dynamically computes where the pet should hover and look when interacting with a stage POI,
  * placing it in a 75°–95° over-the-shoulder or side-profile stance so its eyes stay visible.
  */
 export function computeInteractionStance(poiPos: Vec3): InteractionStance {
@@ -61,7 +66,7 @@ export function computeInteractionStance(poiPos: Vec3): InteractionStance {
         return {
             position: stancePos,
             lookAt: {
-                yaw: sign * (Math.PI * 0.5), // 90° profile facing left/right wall
+                yaw: sign * (Math.PI * 0.5),
                 pitch: Math.max(-0.4, Math.min(0.4, poiPos.y * 0.35)),
             },
         };
@@ -79,7 +84,7 @@ export function computeInteractionStance(poiPos: Vec3): InteractionStance {
     };
 
     const dx = poiPos.x - stancePos.x;
-    const dz = poiPos.z - stancePos.z; // negative when prop is behind stance
+    const dz = poiPos.z - stancePos.z;
     // Angle toward prop clamped to [1.25..1.72 rad] (~72°–98°) so eyes remain readable over-the-shoulder
     const rawAngle = Math.abs(Math.atan2(dx, dz));
     const clampedYaw = Math.max(1.25, Math.min(1.72, rawAngle));
@@ -142,61 +147,102 @@ export function screenTapToInteriorPoint(
 }
 
 export class HabitatLayout {
-    constructor(private readonly pois: readonly HabitatPoi[] = []) { }
+    private readonly propSpots: ResolvedSpot[];
+    private readonly openSpots: ResolvedSpot[];
 
-    getAll(): readonly HabitatPoi[] {
-        return this.pois;
+    constructor(
+        private readonly props: readonly HabitatProp[] = [],
+        rawOpenSpots: readonly OpenSpot[] = [],
+    ) {
+        this.propSpots = props.map((prop, i) => ({
+            key: `prop:${i}`,
+            position: { x: prop.x, y: prop.y, z: prop.z },
+            prop,
+        }));
+        this.openSpots = rawOpenSpots.map((spot, i) => ({
+            key: `spot:${i}`,
+            position: spot.position,
+            lookAt: spot.lookAt,
+        }));
+        this.rawOpenSpots = rawOpenSpots;
     }
 
-    getById(id: string): HabitatPoi | undefined {
-        return this.pois.find((p) => p.id === id);
+    private readonly rawOpenSpots: readonly OpenSpot[];
+
+    getProps(): readonly HabitatProp[] {
+        return this.props;
     }
 
-    pickRandom(category: PoiCategory, excludeId?: string): HabitatPoi {
-        const matching = this.pois.filter((p) => p.category === category);
-        if (matching.length === 0) {
+    /** Returns all placed prop instances matching the given prop class */
+    findProps<T extends HabitatProp>(ctor: PropConstructor<T>): T[] {
+        return this.props.filter((p): p is T => p instanceof ctor);
+    }
+
+    /** Returns true if at least one instance of the given prop class exists in the habitat */
+    hasProp<T extends HabitatProp>(ctor: PropConstructor<T>): boolean {
+        return this.props.some((p) => p instanceof ctor);
+    }
+
+    /** Returns the serializable spot key (e.g. "prop:0") for a specific prop instance */
+    getKeyForProp(prop: HabitatProp): string | undefined {
+        return this.propSpots.find((s) => s.prop === prop)?.key;
+    }
+
+    /** Resolves a serializable key ("prop:0" or "spot:2") back to a world-space spot */
+    getByKey(key: string): ResolvedSpot | undefined {
+        return (
+            this.propSpots.find((s) => s.key === key) ??
+            this.openSpots.find((s) => s.key === key)
+        );
+    }
+
+    /**
+     * Picks a random spot from any matching prop classes and/or open room spot kinds.
+     * Example: layout.pickSpot([BedProp, ChargerProp], "SLEEP", currentKey)
+     */
+    pickSpot(
+        propClasses: readonly PropConstructor[],
+        openKind?: OpenSpotKind,
+        excludeKey?: string,
+    ): ResolvedSpot {
+        const candidates: ResolvedSpot[] = [];
+
+        for (const spot of this.propSpots) {
+            if (spot.prop && propClasses.some((ctor) => spot.prop instanceof ctor)) {
+                candidates.push(spot);
+            }
+        }
+
+        if (openKind) {
+            this.rawOpenSpots.forEach((raw, i) => {
+                if (raw.kind === openKind) {
+                    candidates.push(this.openSpots[i]);
+                }
+            });
+        }
+
+        if (candidates.length === 0) {
             return {
-                id: "fallback-center",
-                category,
+                key: "fallback-center",
                 position: { x: 0, y: 0.1, z: 0.5 },
             };
         }
 
         const filtered =
-            excludeId && matching.length > 1
-                ? matching.filter((p) => p.id !== excludeId)
-                : matching;
+            excludeKey && candidates.length > 1
+                ? candidates.filter((c) => c.key !== excludeKey)
+                : candidates;
 
         return filtered[Math.floor(Math.random() * filtered.length)];
     }
 
-    /**
-     * Finds the closest visible landmark/prop POI to a normalized screen tap [-1..1] at the current cameraX.
-     */
-    findNearestLandmark(
-        normX: number,
-        normY: number,
-        width: number,
-        height: number,
-        maxPixelDist = 68,
-        cameraX = 0,
-    ): HabitatPoi | null {
-        const tapPxX = (normX * 0.5 + 0.5) * width;
-        const tapPxY = (normY * 0.5 + 0.5) * height;
-
-        let best: HabitatPoi | null = null;
-        let bestDist = maxPixelDist;
-
-        for (const poi of this.pois) {
-            if (!poi.visibleLandmark) continue;
-            const proj = projectEnclosurePoint(poi.position, width, height, cameraX);
-            const d = Math.hypot(proj.x - tapPxX, proj.y - tapPxY);
-            if (d < bestDist) {
-                bestDist = d;
-                best = poi;
-            }
-        }
-
-        return best;
+    /** Picks a random prop instance from the habitat */
+    pickRandomProp(excludeKey?: string): ResolvedSpot | undefined {
+        if (this.propSpots.length === 0) return undefined;
+        const filtered =
+            excludeKey && this.propSpots.length > 1
+                ? this.propSpots.filter((s) => s.key !== excludeKey)
+                : this.propSpots;
+        return filtered[Math.floor(Math.random() * filtered.length)];
     }
 }

@@ -1,9 +1,11 @@
-import type { HabitatPoi } from "../../../../core/habitat/HabitatLayout";
+import { ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
+import { BedProp } from "../../../../props/BedProp";
+import { ChargerProp } from "../../../../props/ChargerProp";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 
 export class SleepingRoutine implements OrbActivityRoutine {
-    private activePoi: HabitatPoi | null = null;
+    private activeSpot: ResolvedSpot | null = null;
     private particleTimer = 1.0;
     private settled = false;
     private travelElapsed = 0;
@@ -13,9 +15,9 @@ export class SleepingRoutine implements OrbActivityRoutine {
         this.settled = false;
         this.travelElapsed = 0;
         ctx.navigator.setHopStyle("NONE");
-        this.activePoi = ctx.layout.pickRandom("SLEEP", this.activePoi?.id);
-        ctx.habitat?.setTarget(this.activePoi.position, 0.55);
-        ctx.navigator.lookAt(this.activePoi.position.x * 0.8, 0.25);
+        this.activeSpot = ctx.layout.pickSpot([BedProp, ChargerProp], "SLEEP", this.activeSpot?.key);
+        ctx.habitat?.setTarget(this.activeSpot.position, 0.55);
+        ctx.navigator.lookAt(this.activeSpot.position.x * 0.8, 0.25);
     }
 
     update(ctx: RoutineContext): ActivityChoreography {
@@ -23,7 +25,7 @@ export class SleepingRoutine implements OrbActivityRoutine {
             this.travelElapsed += ctx.dtSec;
             if (ctx.isAtTarget(0.12) || this.travelElapsed > 3.2) {
                 this.settled = true;
-                const look = this.activePoi?.lookAt ?? { yaw: 0, pitch: 0.22 };
+                const look = this.activeSpot?.lookAt ?? { yaw: 0, pitch: 0.22 };
                 ctx.navigator.lookAt(look.yaw, look.pitch);
             } else {
                 // Drowsily heading to the nest before closing eyes
@@ -56,6 +58,6 @@ export class SleepingRoutine implements OrbActivityRoutine {
     }
 
     getActivePoiId(): string | undefined {
-        return this.activePoi?.id;
+        return this.activeSpot?.key;
     }
 }

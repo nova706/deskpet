@@ -1,9 +1,9 @@
-import type { HabitatPoi } from "../../../../core/habitat/HabitatLayout";
+import { ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 
 export class IdleRoamRoutine implements OrbActivityRoutine {
-    private activePoi: HabitatPoi | null = null;
+    private activeSpot: ResolvedSpot | null = null;
     private timer = 0;
 
     enter(ctx: RoutineContext): void {
@@ -28,12 +28,12 @@ export class IdleRoamRoutine implements OrbActivityRoutine {
     }
 
     getActivePoiId(): string | undefined {
-        return this.activePoi?.id;
+        return this.activeSpot?.key;
     }
 
     private pickNextWaypoint(ctx: RoutineContext): void {
         this.timer = 4.0 + Math.random() * 5.0;
-        this.activePoi = ctx.layout.pickRandom("ROAM", this.activePoi?.id);
-        ctx.habitat?.setTarget(this.activePoi.position, 0.42);
+        this.activeSpot = ctx.layout.pickSpot([], "ROAM", this.activeSpot?.key);
+        ctx.habitat?.setTarget(this.activeSpot.position, 0.42);
     }
 }

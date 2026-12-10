@@ -1,9 +1,11 @@
-import type { HabitatPoi } from "../../../../core/habitat/HabitatLayout";
+import { ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
+import { ArcadeProp } from "../../../../props/ArcadeProp";
+import { SpeakersProp } from "../../../../props/SpeakersProp";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 
 export class JammingRoutine implements OrbActivityRoutine {
-    private activePoi: HabitatPoi | null = null;
+    private activeSpot: ResolvedSpot | null = null;
     private particleTimer = 0.8;
     private arrived = false;
     private travelElapsed = 0;
@@ -13,9 +15,9 @@ export class JammingRoutine implements OrbActivityRoutine {
         this.arrived = false;
         this.travelElapsed = 0;
         ctx.navigator.setHopStyle("BOUNCE");
-        this.activePoi = ctx.layout.pickRandom("JAM", this.activePoi?.id);
-        ctx.habitat?.setTarget(this.activePoi.position, 1.15);
-        ctx.navigator.lookAt(this.activePoi.position.x * 0.8, this.activePoi.position.y * 0.4);
+        this.activeSpot = ctx.layout.pickSpot([SpeakersProp, ArcadeProp], "JAM", this.activeSpot?.key);
+        ctx.habitat?.setTarget(this.activeSpot.position, 1.15);
+        ctx.navigator.lookAt(this.activeSpot.position.x * 0.8, this.activeSpot.position.y * 0.4);
     }
 
     update(ctx: RoutineContext): ActivityChoreography {
@@ -63,6 +65,6 @@ export class JammingRoutine implements OrbActivityRoutine {
     }
 
     getActivePoiId(): string | undefined {
-        return this.activePoi?.id;
+        return this.activeSpot?.key;
     }
 }

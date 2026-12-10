@@ -8,26 +8,26 @@ import { DISPLAY_HEIGHT, DISPLAY_WIDTH } from "../../core/contracts/HardwareHAL"
 import type { MiniGame } from "../../core/contracts/MiniGame";
 import type { PetCartridge } from "../../core/contracts/PetCartridge";
 import type { PetRenderer } from "../../core/contracts/PetRenderer";
+import { HabitatPropPainter } from "../../core/habitat/HabitatPropPainter";
+import { createCyberLoftHabitat } from "../../habitats/CyberLoftHabitat";
 import { JammingBehavior } from "./activities/JammingBehavior";
 import { SulkingBehavior } from "./activities/SulkingBehavior";
 import { TantrumBehavior } from "./activities/TantrumBehavior";
 import { ZoomiesBehavior } from "./activities/ZoomiesBehavior";
 import { OrbLabyrinthGame } from "./games/OrbLabyrinthGame";
-import { createOrbBotHabitatLayout } from "./OrbBotHabitatLayout";
 import { OrbBotRenderer } from "./OrbBotRenderer";
 import { OrbBotTuning } from "./OrbBotTuning";
-import { HabitatPropPainter } from "../../core/habitat/HabitatPropPainter";
 
 export class OrbBotCartridge implements PetCartridge {
     readonly id = "orb-bot";
     readonly label = "Orb Bot";
     readonly tuning = new OrbBotTuning();
 
-    private readonly layout = createOrbBotHabitatLayout();
-    private readonly propPainter = new HabitatPropPainter();
+    private readonly habitat = createCyberLoftHabitat();
+    private readonly propPainter = new HabitatPropPainter(this.habitat.props);
 
     createRenderer(): PetRenderer {
-        return new OrbBotRenderer(this.layout, this.propPainter);
+        return new OrbBotRenderer(this.habitat.layout, this.propPainter, this.habitat.theme);
     }
 
     createGames(): MiniGame[] {
@@ -37,15 +37,9 @@ export class OrbBotCartridge implements PetCartridge {
     createActivities(): ActivityBehavior[] {
         return [
             new SleepingBehavior(),
-            new PropInteractBehavior(this.layout, (normX, normY, cameraX) => {
-                const hit = this.propPainter.hitTest(
-                    normX,
-                    normY,
-                    DISPLAY_WIDTH,
-                    DISPLAY_HEIGHT,
-                    cameraX,
-                );
-                return hit?.poiId ?? null;
+            new PropInteractBehavior(this.habitat.layout, (normX, normY, cameraX) => {
+                const hit = this.propPainter.hitTest(normX, normY, DISPLAY_WIDTH, DISPLAY_HEIGHT, cameraX);
+                return hit ? (this.habitat.layout.getKeyForProp(hit) ?? null) : null;
             }),
             new InvestigatingBehavior(),
             new AtGlassBehavior(),

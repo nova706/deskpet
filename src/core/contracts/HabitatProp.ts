@@ -1,21 +1,16 @@
 import type { ActivityId } from "./Activity";
 
-/**
- * Semantic capabilities a prop or room anchor offers to any pet or multi-step event.
- * Extensible via custom string literals without modifying core contracts.
- */
-export type PropAffordance =
-    | "SLEEP"
-    | "CHARGE"
-    | "JAM"
-    | "INVESTIGATE"
-    | "ARCADE_PLAY"
-    | "OBSERVE_EXTERIOR"
-    | "TACTICAL_CONSOLE"
-    | "HIDE_SPOT"
-    | "SULK"
-    | "ROAM"
-    | (string & {});
+export const PROP_PALETTE = {
+    BODY_DARK: "#162033",
+    BODY_MID: "#1f2d47",
+    BODY_LIGHT: "#2b3e61",
+    STROKE: "#364d75",
+    CYAN: "#38bdf8",
+    VIOLET: "#8b5cf6",
+    MINT: "#34d399",
+    PINK: "#f472b6",
+    AMBER: "#fbbf24",
+} as const;
 
 export const ATMOSPHERE_CONFIG = {
     DUST_COUNT: 18,
@@ -24,7 +19,6 @@ export const ATMOSPHERE_CONFIG = {
     CEILING_FIXTURE_XS: [-1.45, 0.0, 1.45] as const,
     ORB_BOUNCE_ALPHA: 0.26,
     PROP_BOUNCE_ALPHA: 0.22,
-    TAP_FLASH_DECAY_PER_SEC: 2.4,
 } as const;
 
 export interface AtmosphereLightSource {
@@ -45,28 +39,11 @@ export interface PropHitBounds {
     readonly anchorY: number;
 }
 
-/**
- * Declares an interaction/navigation anchor relative to a prop's (x, y, z) placement.
- * Moving the prop automatically moves all of its emitted POIs.
- */
-export interface PropPoiSpec {
-    readonly id: string;
-    readonly affordances: readonly PropAffordance[];
-    /** Local X offset from prop.x (defaults to 0) */
-    readonly dx?: number;
-    /** Local Y offset from prop.y (defaults to 0) */
-    readonly dy?: number;
-    /** Local Z offset from prop.z (defaults to 0) */
-    readonly dz?: number;
-    readonly visibleLandmark?: boolean;
-    readonly lookAt?: { readonly yaw: number; readonly pitch: number };
-}
-
 export interface PropRenderContext {
     readonly width: number;
     readonly height: number;
     readonly cameraX: number;
-    readonly activePoiId?: string;
+    readonly activeProp?: HabitatProp;
     readonly activity: ActivityId;
     readonly isCharging: boolean;
     readonly audioLevel: number;
@@ -83,19 +60,14 @@ export interface PropInteractionView {
     lookAt(yaw: number, pitch: number): void;
 }
 
+export type PropConstructor<T extends HabitatProp = HabitatProp> = abstract new (...args: never[]) => T;
+
 export interface HabitatProp<TMotion = unknown> {
-    readonly id: string;
-    /** Primary POI id associated with this prop (used for focus & tap-to-inspect routing) */
-    readonly poiId: string;
     readonly x: number;
     readonly y: number;
     readonly z: number;
     /** Logical silhouette bounds for accurate screen hit-testing */
     readonly bounds: PropHitBounds;
-    /** Capabilities this prop supports for pet activities and multi-step world events */
-    readonly affordances?: readonly PropAffordance[];
-    /** Optional relative POI anchors; if omitted, a single POI is derived from (poiId, x, y, z) */
-    readonly poiSpecs?: readonly PropPoiSpec[];
     /** Optional tap feedback trigger when clicked by the user */
     onTap?(): void;
     /** Optional dynamic floor/wall bounce light emitted by this prop */
