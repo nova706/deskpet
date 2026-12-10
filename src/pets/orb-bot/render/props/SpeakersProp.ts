@@ -2,6 +2,7 @@ import { OrbActivity } from "../../activities/OrbActivityIds";
 import type { ActivityChoreography } from "../OrbActivityChoreographer";
 import {
     PROP_PALETTE,
+    type AtmosphereLightSource,
     type HabitatProp,
     type PropInteractionContext,
     type PropRenderContext,
@@ -101,7 +102,22 @@ export class SpeakersProp implements HabitatProp {
         public readonly z: number,
     ) { }
 
-    onTap(): void { this.tapFlash = 1; }
+    onTap(): void {
+        this.tapFlash = 1;
+    }
+
+    getLightSource(_timeSec: number, isFocused: boolean, renderCtx: PropRenderContext): AtmosphereLightSource {
+        const isJamming = renderCtx.activity === OrbActivity.JAMMING || isFocused;
+        const bassEnergy = this.smoothBands[0] ?? 0.1;
+        return {
+            x: this.x,
+            y: 1.0,
+            z: this.z + 0.08,
+            color: isJamming ? PROP_PALETTE.MINT : PROP_PALETTE.CYAN,
+            radius: 120,
+            intensity: Math.min(1.2, (isJamming ? 0.65 : 0.28) + bassEnergy * 0.5 + this.tapFlash * 0.6),
+        };
+    }
 
     enterInteraction(): void {
         this.particleTimer = 1.4;
@@ -135,7 +151,7 @@ export class SpeakersProp implements HabitatProp {
         const w = 236;
         const h = 158;
         const isJamming = renderCtx.activity === OrbActivity.JAMMING || isFocused;
-        this.tapFlash = Math.max(0, this.tapFlash - 0.05)
+        this.tapFlash = Math.max(0, this.tapFlash - 0.05);
 
         // Blend live FFT bands with rhythmic fallback if jamming without mic input
         const livePeak = Math.max(...renderCtx.audioBands);
@@ -144,7 +160,10 @@ export class SpeakersProp implements HabitatProp {
             const synthVal = isJamming
                 ? 0.25 + 0.65 * Math.abs(Math.sin(timeSec * (6.5 + i * 1.7) + i * 1.2))
                 : 0.08 + 0.05 * Math.sin(timeSec * 2 + i);
-            const target = livePeak > 0.06 ? Math.max(liveVal, synthVal * 0.35) : synthVal;
+            const target = Math.max(
+                this.tapFlash * (0.9 - i * 0.12),
+                livePeak > 0.06 ? Math.max(liveVal, synthVal * 0.35) : synthVal,
+            );
             this.smoothBands[i] += (target - this.smoothBands[i]) * 0.35;
         }
 
@@ -178,24 +197,31 @@ export class SpeakersProp implements HabitatProp {
         for (const cx of towerCentersX) {
             // Top mid-range driver
             const topR = 5.5 + midEnergy * 4.5;
-            ctx.fillStyle = isJamming || livePeak > 0.15 ? PROP_PALETTE.MINT : PROP_PALETTE.CYAN;
+            ctx.fillStyle =
+                isJamming || livePeak > 0.15 || this.tapFlash > 0.15
+                    ? PROP_PALETTE.MINT
+                    : PROP_PALETTE.CYAN;
             ctx.beginPath();
             ctx.arc(cx, 50, topR, 0, Math.PI * 2);
             ctx.fill();
 
             // Bottom sub-bass woofer
             const botR = 6.5 + bassEnergy * 6.0;
-            ctx.fillStyle = isJamming || livePeak > 0.15 ? PROP_PALETTE.CYAN : "#2563eb";
+            ctx.fillStyle =
+                isJamming || livePeak > 0.15 || this.tapFlash > 0.15
+                    ? PROP_PALETTE.CYAN
+                    : "#2563eb";
             ctx.beginPath();
             ctx.arc(cx, 112, botR, 0, Math.PI * 2);
             ctx.fill();
 
-            // Subtle bass shockwave ring when bass hits hard
-            if (bassEnergy > 0.45) {
-                ctx.strokeStyle = `rgba(56, 189, 248, ${(bassEnergy - 0.45) * 0.9})`;
-                ctx.lineWidth = 1.5;
+            // Subtle bass shockwave ring when bass hits hard or tapped
+            if (bassEnergy > 0.45 || this.tapFlash > 0.1) {
+                const ringAlpha = Math.max((bassEnergy - 0.45) * 0.9, this.tapFlash * 0.75);
+                ctx.strokeStyle = `rgba(56, 189, 248, ${ringAlpha})`;
+                ctx.lineWidth = 1.5 + this.tapFlash;
                 ctx.beginPath();
-                ctx.arc(cx, 112, 13 + bassEnergy * 5, 0, Math.PI * 2);
+                ctx.arc(cx, 112, 13 + bassEnergy * 5 + (1 - this.tapFlash) * 4, 0, Math.PI * 2);
                 ctx.stroke();
             }
         }

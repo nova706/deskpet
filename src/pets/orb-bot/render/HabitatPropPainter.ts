@@ -2,7 +2,7 @@ import { projectEnclosurePoint } from "../../../core/models/HabitatLayout";
 import { ArcadeProp } from "./props/ArcadeProp";
 import { BedProp } from "./props/BedProp";
 import { ChargerProp } from "./props/ChargerProp";
-import type { HabitatProp, PropRenderContext } from "./props/HabitatProp";
+import type { AtmosphereLightSource, HabitatProp, PropRenderContext } from "./props/HabitatProp";
 import { HoloTerminalProp } from "./props/HoloTerminalProp";
 import { SpeakersProp } from "./props/SpeakersProp";
 import { WindowProp } from "./props/WindowProp";
@@ -53,6 +53,20 @@ export class HabitatPropPainter {
             if (!isFocused && !(prop.id === "prop-charger" && renderCtx.isCharging)) continue;
             this.renderProp(ctx, prop, renderCtx, true);
         }
+    }
+
+    /** Collects active floor/wall bounce light sources from visible props */
+    collectLightSources(renderCtx: PropRenderContext): AtmosphereLightSource[] {
+        const lights: AtmosphereLightSource[] = [];
+        for (const prop of this.sortedProps) {
+            if (!prop.getLightSource) continue;
+            const isFocused = renderCtx.activePoiId === prop.poiId;
+            const source = prop.getLightSource(this.timeSec, isFocused, renderCtx);
+            if (source) {
+                lights.push(source);
+            }
+        }
+        return lights;
     }
 
     /**

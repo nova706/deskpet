@@ -1,6 +1,7 @@
 import type { ActivityChoreography } from "../OrbActivityChoreographer";
 import {
     PROP_PALETTE,
+    type AtmosphereLightSource,
     type HabitatProp,
     type PropInteractionContext,
     type PropRenderContext,
@@ -93,7 +94,21 @@ export class ChargerProp implements HabitatProp {
         public readonly z: number,
     ) { }
 
-    onTap(): void { this.tapFlash = 1; }
+    onTap(): void {
+        this.tapFlash = 1;
+    }
+
+    getLightSource(_timeSec: number, isFocused: boolean, renderCtx: PropRenderContext): AtmosphereLightSource {
+        const active = isFocused || renderCtx.isCharging;
+        return {
+            x: this.x + 0.15,
+            y: 1.0,
+            z: this.z,
+            color: renderCtx.isCharging ? PROP_PALETTE.MINT : PROP_PALETTE.CYAN,
+            radius: 115,
+            intensity: (active ? 0.95 : 0.4) + this.tapFlash * 0.65,
+        };
+    }
 
     enterInteraction(): void {
         this.particleTimer = 1.8;
@@ -126,7 +141,7 @@ export class ChargerProp implements HabitatProp {
         const w = 148;
         const h = 276;
         const active = isFocused || renderCtx.isCharging;
-        this.tapFlash = Math.max(0, this.tapFlash - 0.05)
+        this.tapFlash = Math.max(0, this.tapFlash - 0.05);
 
         ctx.save();
         ctx.scale(CHARGER_SCALE, CHARGER_SCALE);
@@ -145,7 +160,7 @@ export class ChargerProp implements HabitatProp {
         drawSvgLayers(ctx, CHARGER_CYLINDER_LAYERS, CHARGER_VIEWBOX.w, CHARGER_VIEWBOX.h, w, h, 0.5, 1.0);
 
         // 3. Soft vertical induction core glow & BACK half of rising energy rings (behind orb)
-        const pulse = active ? 0.22 + 0.08 * Math.sin(timeSec * 2.6) : 0.07;
+        const pulse = (active ? 0.22 + 0.08 * Math.sin(timeSec * 2.6) : 0.07) + this.tapFlash * 0.28;
         const coreBeam = ctx.createLinearGradient(0, -36, 0, -246);
         coreBeam.addColorStop(0, `rgba(56, 189, 248, ${pulse * 1.3})`);
         coreBeam.addColorStop(0.5, `rgba(56, 189, 248, ${pulse * 0.5})`);
@@ -154,14 +169,15 @@ export class ChargerProp implements HabitatProp {
         ctx.fillRect(-38, -246, 76, 210);
 
         // Glowing induction ring on bottom pad
-        ctx.strokeStyle = active ? PROP_PALETTE.CYAN : "rgba(56, 189, 248, 0.35)";
-        ctx.lineWidth = active ? 2.2 : 1.5;
+        ctx.strokeStyle =
+            active || this.tapFlash > 0.1 ? PROP_PALETTE.CYAN : "rgba(56, 189, 248, 0.35)";
+        ctx.lineWidth = (active ? 2.2 : 1.5) + this.tapFlash * 1.5;
         ctx.beginPath();
         ctx.ellipse(0, -36, 42, 9.5, 0, 0, Math.PI * 2);
         ctx.stroke();
 
         // Back-half arcs of the rising rings (drawn behind the orb so rings wrap 360° around it)
-        this.drawEnergyRings(ctx, timeSec, active, true);
+        this.drawEnergyRings(ctx, timeSec, active || this.tapFlash > 0.15, true);
 
         ctx.restore();
     }
@@ -186,13 +202,13 @@ export class ChargerProp implements HabitatProp {
         backHalf: boolean,
     ): void {
         const ringCount = 5;
-        const speed = active ? 0.72 : 0.32; // Gentle, soothing upward drift
+        const speed = active ? 0.72 : 0.32;
         const phase = (timeSec * speed) % 1;
         const bottomY = -44;
         const travelH = 194;
 
         ctx.save();
-        ctx.lineWidth = active ? 2.2 : 1.6;
+        ctx.lineWidth = (active ? 2.2 : 1.6) + this.tapFlash * 0.8;
         if (active && !backHalf) {
             ctx.shadowColor = PROP_PALETTE.CYAN;
             ctx.shadowBlur = 8;
@@ -202,7 +218,11 @@ export class ChargerProp implements HabitatProp {
             const frac = (i / ringCount + phase) % 1;
             const ry = bottomY - frac * travelH;
             const fade = Math.sin(frac * Math.PI);
-            const alpha = fade * (backHalf ? (active ? 0.32 : 0.14) : active ? 0.85 : 0.38);
+            const alpha = Math.min(
+                1,
+                fade * (backHalf ? (active ? 0.32 : 0.14) : active ? 0.85 : 0.38) +
+                this.tapFlash * 0.3,
+            );
 
             ctx.strokeStyle = `rgba(56, 189, 248, ${alpha})`;
             ctx.beginPath();

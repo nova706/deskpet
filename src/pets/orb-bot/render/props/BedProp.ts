@@ -2,6 +2,7 @@ import { CoreActivity } from "../../../../core/contracts/Activity";
 import type { ActivityChoreography } from "../OrbActivityChoreographer";
 import {
     PROP_PALETTE,
+    type AtmosphereLightSource,
     type HabitatProp,
     type PropInteractionContext,
     type PropRenderContext,
@@ -59,6 +60,18 @@ export class BedProp implements HabitatProp {
 
     onTap(): void {
         this.tapFlash = 1.0;
+    }
+
+    getLightSource(_timeSec: number, isFocused: boolean, renderCtx: PropRenderContext): AtmosphereLightSource {
+        const isSleeping = isFocused && renderCtx.activity === CoreActivity.SLEEPING;
+        return {
+            x: this.x,
+            y: 1.0,
+            z: this.z + 0.14,
+            color: PROP_PALETTE.VIOLET,
+            radius: 95,
+            intensity: (isSleeping || isFocused ? 0.85 : 0.35) + this.tapFlash * 0.65,
+        };
     }
 
     enterInteraction(): void {

@@ -1,6 +1,7 @@
 import type { ActivityChoreography } from "../OrbActivityChoreographer";
 import {
     PROP_PALETTE,
+    type AtmosphereLightSource,
     type HabitatProp,
     type PropInteractionContext,
     type PropRenderContext,
@@ -63,7 +64,20 @@ export class HoloTerminalProp implements HabitatProp {
         public readonly z: number,
     ) { }
 
-    onTap(): void { this.tapFlash = 1; }
+    onTap(): void {
+        this.tapFlash = 1;
+    }
+
+    getLightSource(_timeSec: number, isFocused: boolean): AtmosphereLightSource {
+        return {
+            x: this.x,
+            y: 1.0,
+            z: this.z,
+            color: PROP_PALETTE.CYAN,
+            radius: 105,
+            intensity: (isFocused ? 0.9 : 0.45) + this.tapFlash * 0.55,
+        };
+    }
 
     enterInteraction(): void {
         this.particleTimer = 1.6;
@@ -102,7 +116,7 @@ export class HoloTerminalProp implements HabitatProp {
         isFocused: boolean,
         _renderCtx: PropRenderContext,
     ): void {
-        this.tapFlash = Math.max(0, this.tapFlash - 0.05)
+        this.tapFlash = Math.max(0, this.tapFlash - 0.05);
 
         ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
         ctx.beginPath();
@@ -124,17 +138,36 @@ export class HoloTerminalProp implements HabitatProp {
         ctx.save();
         ctx.translate(-110, -190);
 
-        ctx.strokeStyle = PROP_PALETTE.MINT;
-        ctx.lineWidth = 1.6;
+        if (this.tapFlash > 0.02) {
+            ctx.strokeStyle = `rgba(56, 189, 248, ${this.tapFlash * 0.85})`;
+            ctx.lineWidth = 2 + this.tapFlash * 1.5;
+            ctx.beginPath();
+            ctx.ellipse(110, 183, 52 + this.tapFlash * 14, 8 + this.tapFlash * 3, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = `rgba(56, 189, 248, ${this.tapFlash * 0.14})`;
+            ctx.beginPath();
+            ctx.moveTo(62, 182);
+            ctx.lineTo(6, 14);
+            ctx.lineTo(214, 14);
+            ctx.lineTo(158, 182);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        ctx.strokeStyle = this.tapFlash > 0.2 ? "#e0f2fe" : PROP_PALETTE.MINT;
+        ctx.lineWidth = 1.6 + this.tapFlash * 0.8;
         ctx.beginPath();
+        const amp = 6 + this.tapFlash * 5;
         for (let px = 76; px <= 144; px += 4) {
-            const py = 42 + Math.sin(px * 0.2 + timeSec * 4) * 6;
+            const py = 42 + Math.sin(px * 0.2 + timeSec * (4 + this.tapFlash * 6)) * amp;
             if (px === 76) ctx.moveTo(px, py);
             else ctx.lineTo(px, py);
         }
         ctx.stroke();
 
-        ctx.fillStyle = isFocused ? PROP_PALETTE.CYAN : "rgba(56, 189, 248, 0.5)";
+        ctx.fillStyle =
+            isFocused || this.tapFlash > 0.15 ? PROP_PALETTE.CYAN : "rgba(56, 189, 248, 0.5)";
         ctx.fillRect(14, 46, 26 + Math.sin(timeSec * 2.5) * 10, 4);
         ctx.fillRect(166, 46, 26 + Math.cos(timeSec * 2.5) * 10, 4);
 
@@ -147,11 +180,11 @@ export class HoloTerminalProp implements HabitatProp {
         isFocused: boolean,
         _renderCtx: PropRenderContext,
     ): void {
-        const alpha = isFocused ? 0.65 : 0.22;
+        const alpha = Math.min(1, (isFocused ? 0.65 : 0.22) + this.tapFlash * 0.35);
         const bob = Math.sin(timeSec * 2.1) * 2;
 
         ctx.strokeStyle = `rgba(56, 189, 248, ${alpha})`;
-        ctx.lineWidth = 1.8;
+        ctx.lineWidth = 1.8 + this.tapFlash;
         ctx.setLineDash([14, 8]);
         ctx.beginPath();
         ctx.ellipse(0, -112 + bob, 82, 16, 0, 0.12 * Math.PI, 0.88 * Math.PI);

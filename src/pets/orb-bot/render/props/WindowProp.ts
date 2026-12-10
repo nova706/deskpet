@@ -1,5 +1,6 @@
 import type { ActivityChoreography } from "../OrbActivityChoreographer";
 import {
+    AtmosphereLightSource,
     PROP_PALETTE,
     type HabitatProp,
     type PropInteractionContext,
@@ -83,13 +84,24 @@ export class WindowProp implements HabitatProp {
         };
     }
 
+    getLightSource(): AtmosphereLightSource {
+        return {
+            x: this.x,
+            y: 1.0,
+            z: 0.16,
+            color: PROP_PALETTE.CYAN,
+            radius: 190,
+            intensity: 0.55 + this.tapFlash * 0.45,
+        };
+    }
+
     draw(
         ctx: CanvasRenderingContext2D,
         timeSec: number,
         isFocused: boolean,
         renderCtx: PropRenderContext,
     ): void {
-        this.tapFlash = Math.max(0, this.tapFlash - 0.05)
+        this.tapFlash = Math.max(0, this.tapFlash - 0.05);
         const targetW = 880;
         const targetH = 295;
 
@@ -230,8 +242,8 @@ export class WindowProp implements HabitatProp {
             ctx.stroke();
         }
 
-        // 7. Subtle Diagonal Glass Reflection Sheen across each port
-        ctx.fillStyle = "rgba(255, 255, 255, 0.035)";
+        // 7. Diagonal Glass Reflection Sheen + Interactive Tap Pulse
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.035 + this.tapFlash * 0.08})`;
         ctx.fill(
             getCompiledPath(
                 "M 56 26 H 118 L 76 254 H 30 Z " +
@@ -242,9 +254,10 @@ export class WindowProp implements HabitatProp {
 
         ctx.restore();
 
-        // Neon inner port rim trim
-        ctx.strokeStyle = isFocused ? PROP_PALETTE.CYAN : "rgba(56, 189, 248, 0.38)";
-        ctx.lineWidth = isFocused ? 2.4 : 1.6;
+        // Neon inner port rim trim (brightens on focus or tapFlash)
+        const activeHighlight = isFocused || this.tapFlash > 0.05;
+        ctx.strokeStyle = activeHighlight ? PROP_PALETTE.CYAN : "rgba(56, 189, 248, 0.38)";
+        ctx.lineWidth = isFocused ? 2.4 : 1.6 + this.tapFlash * 1.4;
         ctx.stroke(getCompiledPath(COMBINED_GLASS_CLIP));
 
         ctx.restore();

@@ -6,6 +6,7 @@ import { Trigger } from "../../core/contracts/Trigger";
 import { HABITAT_STAGE, HabitatLayout, projectEnclosurePoint } from "../../core/models/HabitatLayout";
 import { OrbActivity } from "./activities/OrbActivityIds";
 import { LabyrinthPainter } from "./games/LabyrinthPainter";
+import { HabitatAtmospherePainter } from "./render/HabitatAtmospherePainter";
 import { HabitatEnclosurePainter } from "./render/HabitatEnclosurePainter";
 import { HabitatPropPainter } from "./render/HabitatPropPainter";
 import {
@@ -27,6 +28,7 @@ export class OrbBotRenderer implements PetRenderer {
     private readonly enclosurePainter: HabitatEnclosurePainter;
     private readonly labyrinthPainter = new LabyrinthPainter();
     private readonly navigator = new OrbNavigator3D();
+    private readonly atmospherePainter = new HabitatAtmospherePainter(); 
 
     private currentPose: OrbEyePose = this.catalog.resolveEmotionPose(Emotion.CONTENT, 0);
     private kinematics: OrbKinematics = {
@@ -80,6 +82,7 @@ export class OrbBotRenderer implements PetRenderer {
 
     update(dtSec: number, snapshot: EngineSnapshot, habitat?: HabitatController): void {
         this.enclosurePainter.update(dtSec);
+        this.atmospherePainter.update(dtSec);
         this.propPainter.update(dtSec);
 
         if (snapshot.firedTrigger === Trigger.GLASS_KNOCK) {
@@ -183,7 +186,7 @@ export class OrbBotRenderer implements PetRenderer {
             activity: snapshot.activity.type,
             isCharging: snapshot.charging,
             audioLevel: snapshot.activity.type === OrbActivity.JAMMING ? 0.85 : 0.15,
-            audioBands: snapshot.audioBands
+            audioBands: snapshot.audioBands,
         };
 
         if (!snapshot.activeGame || this.gameBlend < 0.98) {
@@ -203,7 +206,26 @@ export class OrbBotRenderer implements PetRenderer {
                 activePoiId,
                 snapshot.activity.type,
             );
+            this.atmospherePainter.drawCeilingFixturesAndCables(ctx, width, height, hab.cameraX);
+            this.atmospherePainter.drawFloorBounceLights(
+                ctx,
+                width,
+                height,
+                hab.cameraX,
+                { x: hab.x, y: hab.y, z: hab.z },
+                rimAccent,
+                this.propPainter.collectLightSources(propRenderCtx),
+            );
             this.propPainter.drawBackdropProps(ctx, propRenderCtx);
+            this.atmospherePainter.drawDustMotes(
+                ctx,
+                width,
+                height,
+                hab.cameraX,
+                hab.z,
+                false,
+                rimAccent,
+            );
             ctx.restore();
         }
 
@@ -300,6 +322,15 @@ export class OrbBotRenderer implements PetRenderer {
 
         if (!snapshot.activeGame) {
             this.propPainter.drawActiveOverlays(ctx, propRenderCtx);
+            this.atmospherePainter.drawDustMotes(
+                ctx,
+                width,
+                height,
+                hab.cameraX,
+                hab.z,
+                true,
+                rimAccent,
+            );
 
             this.enclosurePainter.drawForegroundGlass(
                 ctx,

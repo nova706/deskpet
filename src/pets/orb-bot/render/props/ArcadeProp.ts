@@ -1,5 +1,6 @@
 import type { ActivityChoreography } from "../OrbActivityChoreographer";
 import {
+    AtmosphereLightSource,
     PROP_PALETTE,
     type HabitatProp,
     type PropInteractionContext,
@@ -144,6 +145,17 @@ export class ArcadeProp implements HabitatProp {
         };
     }
 
+    getLightSource(_timeSec: number, isFocused: boolean): AtmosphereLightSource {
+        return {
+            x: this.x - 0.15,
+            y: 1.0,
+            z: this.z,
+            color: isFocused ? PROP_PALETTE.PINK : PROP_PALETTE.CYAN,
+            radius: 75,
+            intensity: isFocused ? 0.95 : 0.45 + this.tapFlash * 0.5,
+        };
+    }
+
     draw(
         ctx: CanvasRenderingContext2D,
         timeSec: number,
@@ -152,7 +164,7 @@ export class ArcadeProp implements HabitatProp {
     ): void {
         const targetW = 114;
         const targetH = 190;
-        this.tapFlash = Math.max(0, this.tapFlash - 0.05)
+        this.tapFlash = Math.max(0, this.tapFlash - 0.05);
 
         // 1. Grounding floor shadow
         ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
@@ -183,7 +195,7 @@ export class ArcadeProp implements HabitatProp {
         // Animated CRT mini-game + scanlines (foreshortened on left-facing screen)
         ctx.save();
         ctx.clip(getCompiledPath(CRT_CLIP_PATH));
-        ctx.fillStyle = "#081730";
+        ctx.fillStyle = this.tapFlash > 0.05 ? "#132c57" : "#081730";
         ctx.fillRect(42, 34, 36, 55);
 
         const shipX = 58 + Math.sin(timeSec * 3.4) * 7;
@@ -198,22 +210,23 @@ export class ArcadeProp implements HabitatProp {
         ctx.fillRect(shipX - 1, laserY, 2, 4);
 
         // Glass glare diagonal
-        ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.08 + this.tapFlash * 0.14})`;
         ctx.fill(getCompiledPath("M 46 35 L 58 38 L 51 81 L 43 75 Z"));
         ctx.restore();
 
-        // Glowing neon T-molding trim
-        const neon = isFocused ? PROP_PALETTE.PINK : PROP_PALETTE.CYAN;
+        // Glowing neon T-molding trim (brightens on focus or tapFlash)
+        const highlight = isFocused || this.tapFlash > 0.15;
+        const neon = highlight ? PROP_PALETTE.PINK : PROP_PALETTE.CYAN;
         ctx.save();
         ctx.strokeStyle = neon;
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 2.2 + this.tapFlash * 1.2;
         ctx.shadowColor = neon;
-        ctx.shadowBlur = isFocused ? 10 : 4;
+        ctx.shadowBlur = isFocused ? 10 : 4 + this.tapFlash * 8;
         ctx.stroke(getCompiledPath(TMOLDING_PATH));
         ctx.restore();
 
         // Animated ball-top joystick
-        const stickTilt = isFocused ? Math.sin(timeSec * 9) * 3.5 : 0;
+        const stickTilt = isFocused || this.tapFlash > 0.05 ? Math.sin(timeSec * 9) * 3.5 : 0;
         ctx.strokeStyle = "#cbd5e1";
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -225,5 +238,7 @@ export class ArcadeProp implements HabitatProp {
         ctx.beginPath();
         ctx.arc(35 + stickTilt, 76, 3.8, 0, Math.PI * 2);
         ctx.fill();
+
+        ctx.restore();
     }
 }
