@@ -1,6 +1,3 @@
-import { ArcadeProp } from "../../props/ArcadeProp";
-import { BedProp } from "../../props/BedProp";
-import { SpeakersProp } from "../../props/SpeakersProp";
 import { CoreActivity, type ActivityId } from "../contracts/Activity";
 import type { ActivityActivation, ActivityBehavior, ActivityContext } from "../contracts/ActivityBehavior";
 import { Emotion } from "../contracts/Emotion";
@@ -11,6 +8,11 @@ import type { StatVector } from "../models/StatVector";
 
 export type PropHitTestFn = (normX: number, normY: number, cameraX: number) => string | null;
 
+export type PropFollowUpFn = (
+    prop: HabitatProp | undefined,
+    ctx: ActivityContext,
+) => { activityId: ActivityId; chance: number } | null;
+
 export class PropInteractBehavior implements ActivityBehavior {
     readonly id = CoreActivity.INTERACTING;
     readonly label = "Interacting";
@@ -18,6 +20,7 @@ export class PropInteractBehavior implements ActivityBehavior {
     constructor(
         private readonly layout: HabitatLayout,
         private readonly hitTestSpot?: PropHitTestFn,
+        private readonly followUpResolver?: PropFollowUpFn,
     ) { }
 
     getWeight(ctx: ActivityContext): number {
@@ -60,7 +63,6 @@ export class PropInteractBehavior implements ActivityBehavior {
             return null;
         }
 
-        // User explicitly tapped a prop -> high responsiveness unless very stubborn
         const interestChance =
             current === CoreActivity.INTERACTING || current === CoreActivity.INVESTIGATING
                 ? Math.max(0.65, 0.98 - ctx.independence * 0.15)
@@ -71,7 +73,7 @@ export class PropInteractBehavior implements ActivityBehavior {
         }
 
         const durationMs = 5200 + Math.random() * 2200;
-        const followUp = this.resolveFollowUp(tappedSpot.prop, ctx);
+        const followUp = this.followUpResolver?.(tappedSpot.prop, ctx) ?? null;
 
         return {
             durationMs,
@@ -96,7 +98,7 @@ export class PropInteractBehavior implements ActivityBehavior {
         }
 
         const durationMs = 5500 + Math.random() * 2500;
-        const followUp = this.resolveFollowUp(spot.prop, ctx);
+        const followUp = this.followUpResolver?.(spot.prop, ctx) ?? null;
 
         return {
             durationMs,
@@ -127,24 +129,5 @@ export class PropInteractBehavior implements ActivityBehavior {
             trigger === Trigger.CRASH ||
             trigger === Trigger.LOUD_NOISE
         );
-    }
-
-    private resolveFollowUp(
-        prop: HabitatProp | undefined,
-        ctx: ActivityContext,
-    ): { activityId: ActivityId; chance: number } | null {
-        if (!prop) return null;
-
-        if (prop instanceof ArcadeProp && ctx.stats.energy > 35 && ctx.emotion !== Emotion.MAD) {
-            const socialBoost = ctx.stats.social < 55 ? 0.25 : 0;
-            return { activityId: CoreActivity.ASK_TO_PLAY, chance: Math.min(0.85, 0.4 + socialBoost) };
-        }
-        if (prop instanceof SpeakersProp && ctx.stats.energy > 35) {
-            return { activityId: "JAMMING", chance: 0.45 };
-        }
-        if (prop instanceof BedProp && ctx.stats.energy < 60) {
-            return { activityId: CoreActivity.SLEEPING, chance: 0.65 };
-        }
-        return null;
     }
 }

@@ -1,7 +1,6 @@
 import type { InteractionStep } from "../../../../core/contracts/Activity";
 import type { HabitatProp, PropInteractionView } from "../../../../core/contracts/HabitatProp";
-import { computeInteractionStance, ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
-import { HabitatPropPainter } from "../../../../core/habitat/HabitatPropPainter";
+import { computeInteractionStance, type ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 
@@ -16,8 +15,6 @@ export class PropInteractRoutine implements OrbActivityRoutine {
     private travelElapsedSec = 0;
     private fallbackParticleTimer = 1.8;
 
-    constructor(private readonly propPainter: HabitatPropPainter = new HabitatPropPainter()) {}
-
     enter(ctx: RoutineContext): void {
         const rawSteps = ctx.snapshot.activity.interactionSteps;
         if (rawSteps && rawSteps.length > 0) {
@@ -25,8 +22,9 @@ export class PropInteractRoutine implements OrbActivityRoutine {
         } else if (ctx.snapshot.activity.targetPoiId) {
             this.steps = [{ poiId: ctx.snapshot.activity.targetPoiId, durationMs: 6000 }];
         } else {
-            const fallback = ctx.layout.pickRandomProp(this.activeSpot?.key) || ctx.layout.pickSpot([], "ROAM", this.activeSpot?.key);
-
+            const fallback =
+                ctx.layout.pickRandomProp(this.activeSpot?.key) ??
+                ctx.layout.pickSpot([], "ROAM", this.activeSpot?.key);
             this.steps = [{ poiId: fallback.key, durationMs: 6000 }];
         }
 
@@ -94,7 +92,7 @@ export class PropInteractRoutine implements OrbActivityRoutine {
         if (!step) return;
 
         this.activeSpot = ctx.layout.getByKey(step.poiId) ?? null;
-        this.activeProp = this.propPainter.getByPoiId(step.poiId) as
+        this.activeProp = this.activeSpot?.prop as
             | HabitatProp<ActivityChoreography>
             | undefined;
         this.arrived = false;

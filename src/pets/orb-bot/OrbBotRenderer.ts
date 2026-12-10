@@ -78,7 +78,7 @@ export class OrbBotRenderer implements PetRenderer {
         private readonly propPainter: HabitatPropPainter,
         private readonly theme: HabitatThemePalette = CYBER_LOFT_THEME,
     ) {
-        this.activityChoreographer = new OrbActivityChoreographer(this.propPainter, this.layout);
+        this.activityChoreographer = new OrbActivityChoreographer(this.layout);
         this.enclosurePainter = new HabitatEnclosurePainter(this.layout, this.theme);
     }
 

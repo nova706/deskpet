@@ -15,7 +15,6 @@ import { SleepingRoutine } from "../activities/routines/SleepingRoutine";
 import { SulkingRoutine } from "../activities/routines/SulkingRoutine";
 import { TantrumRoutine } from "../activities/routines/TantrumRoutine";
 import { ZoomiesRoutine } from "../activities/routines/ZoomiesRoutine";
-import { HabitatPropPainter } from "../../../core/habitat/HabitatPropPainter";
 import type { OrbNavigator3D } from "./OrbNavigator3D";
 import type { OrbEmoteType } from "./OrbPoseCatalog";
 
@@ -37,7 +36,6 @@ export class OrbActivityChoreographer {
     private phase = 0;
 
     constructor(
-        propPainter: HabitatPropPainter = new HabitatPropPainter(),
         private readonly layout: HabitatLayout,
     ) {
         this.routines.set(OrbActivity.NONE, this.fallbackRoutine);
@@ -45,7 +43,7 @@ export class OrbActivityChoreographer {
         this.routines.set(OrbActivity.ASK_TO_PLAY, new AskToPlayRoutine());
         this.routines.set(OrbActivity.SLEEPING, new SleepingRoutine());
         this.routines.set(OrbActivity.INVESTIGATING, new InvestigatingRoutine());
-        this.routines.set(OrbActivity.INTERACTING, new PropInteractRoutine(propPainter));
+        this.routines.set(OrbActivity.INTERACTING, new PropInteractRoutine());
         this.routines.set(OrbActivity.JAMMING, new JammingRoutine());
         this.routines.set(OrbActivity.TANTRUM, new TantrumRoutine());
         this.routines.set(OrbActivity.SULKING, new SulkingRoutine());
