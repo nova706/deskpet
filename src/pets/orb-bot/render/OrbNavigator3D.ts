@@ -17,8 +17,9 @@ export class OrbNavigator3D {
     private targetYaw = 0;
     private targetPitch = 0;
     private bankRoll = 0;
+    private explicitLookActive = false;
 
-    // Used strictly for continuous marble rolling in mini-games
+
     private rot: number[] = [
         1, 0, 0,
         0, 1, 0,
@@ -58,6 +59,11 @@ export class OrbNavigator3D {
     lookAt(yaw: number, pitch: number): void {
         this.targetYaw = yaw;
         this.targetPitch = pitch;
+        this.explicitLookActive = true;
+    }
+
+    clearLookTarget(): void {
+        this.explicitLookActive = false;
     }
 
     project(ux: number, uy: number, uz: number): ProjectedPoint {
@@ -72,36 +78,45 @@ export class OrbNavigator3D {
         };
     }
 
+    /**
+     * Updates orientation from isometric grid velocities (vgx, vgy).
+     * Screen lateral velocity = vgx - vgy; screen vertical depth velocity = (vgx + vgy) * 0.5.
+     */
     update(
         dtSec: number,
-        habitatVx: number,
-        habitatVy: number,
+        vgx: number,
+        vgy: number,
         gameBallPos?: { x: number; y: number },
     ): OrientationPose {
+        const screenVx = vgx - vgy;
+        const screenVy = (vgx + vgy) * 0.5;
+        const speed2D = Math.hypot(vgx, vgy);
+
+        // Auto-orient toward movement direction only when no explicit lookAt target is active
+        if (!this.continuousRoll && !this.explicitLookActive && speed2D > 0.35) {
+            const moveAngle = Math.atan2(screenVx, screenVy);
+            this.targetYaw = Math.max(-1.25, Math.min(1.25, moveAngle * 0.65));
+        }
+
         const gazeAlpha = 1 - Math.exp(-dtSec * 6.5);
         this.facingYaw += (this.targetYaw - this.facingYaw) * gazeAlpha;
         this.facingPitch += (this.targetPitch - this.facingPitch) * gazeAlpha;
 
-        const speed2D = Math.hypot(habitatVx, habitatVy);
-
-        // Velocity-coupled bank/lean when gliding across the habitat
         const targetBank = this.continuousRoll
             ? 0
-            : Math.max(-0.22, Math.min(0.22, habitatVx * 0.14));
+            : Math.max(-0.22, Math.min(0.22, screenVx * 0.08));
         this.bankRoll += (targetBank - this.bankRoll) * (1 - Math.exp(-dtSec * 8));
 
-        // Hop overlay when moving with BOUNCE or STOMP style
         let hopOffsetY = 0;
-        if (!this.continuousRoll && speed2D > 0.12 && this.hopStyle !== "NONE") {
+        if (!this.continuousRoll && speed2D > 0.25 && this.hopStyle !== "NONE") {
             const freq = this.hopStyle === "STOMP" ? 16 : 11;
-            const amp = this.hopStyle === "STOMP" ? 15 : 10;
+            const amp = this.hopStyle === "STOMP" ? 14 : 9;
             this.hopPhase += dtSec * freq;
-            hopOffsetY = -Math.abs(Math.sin(this.hopPhase)) * amp * Math.min(1, speed2D / 0.8);
+            hopOffsetY = -Math.abs(Math.sin(this.hopPhase)) * amp * Math.min(1, speed2D / 1.5);
         } else {
             this.hopPhase = 0;
         }
 
-        // 3D sphere rolling strictly during mini-game marble mode
         if (this.continuousRoll && gameBallPos) {
             const dx = gameBallPos.x - this.lastGameX;
             const dy = gameBallPos.y - this.lastGameY;

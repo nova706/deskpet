@@ -2,6 +2,7 @@ import { CoreActivity, type ActivityId } from "../core/contracts/Activity";
 import { ALL_EMOTIONS, Emotion } from "../core/contracts/Emotion";
 import type { EngineSnapshot } from "../core/contracts/EngineSnapshot";
 import type { StatKey } from "../core/contracts/PersonalityTuning";
+import type { PetRenderer } from "../core/contracts/PetRenderer";
 import { Trigger } from "../core/contracts/Trigger";
 import { STAT_KEYS } from "../core/models/StatVector";
 import type { PetEngine } from "../core/PetEngine";
@@ -10,17 +11,23 @@ import type { BrowserHal } from "./BrowserHal";
 export class DevLabPanel {
     private readonly emotionEl: HTMLElement;
     private readonly batteryValEl: HTMLElement;
+    private readonly timeOfDayValEl: HTMLElement;
+    private readonly timeOfDaySlider: HTMLInputElement;
     private readonly pauseCheckbox: HTMLInputElement;
     private readonly emotionSelect: HTMLSelectElement;
     private readonly activityEl: HTMLElement;
     private renderedActivitySignature = "";
+    private isLiveTimeOfDay = true;
 
     constructor(
         private readonly root: HTMLElement,
         private readonly hal: BrowserHal,
         private readonly engine: PetEngine,
+        private readonly renderer?: PetRenderer,
     ) {
         const initialInd = Math.round(this.engine.getIndependence() * 100);
+        const now = new Date();
+        const initialHour = now.getHours() + now.getMinutes() / 60;
 
         this.root.innerHTML = `
       <h2>Hardware</h2>
@@ -33,6 +40,14 @@ export class DevLabPanel {
       <label class="check"><input id="live-mic" type="checkbox" /> Use live microphone</label>
       <label class="check"><input id="sim-music" type="checkbox" /> Simulate music beat</label>
       <div class="row"><label>Time scale</label><input id="timescale" type="range" min="1" max="20" step="1" value="1" /></div>
+      <div class="row"><label>Time of Day <span id="tod-v">Live (${this.formatHour(initialHour)})</span></label><input id="tod-slider" type="range" min="0" max="24" step="0.25" value="${initialHour.toFixed(2)}" /></div>
+      <div class="row" style="flex-wrap: wrap; gap: 6px;">
+        <button type="button" id="tod-dawn">🌅 Dawn</button>
+        <button type="button" id="tod-day">☀️ Day</button>
+        <button type="button" id="tod-sunset">🌇 Sunset</button>
+        <button type="button" id="tod-night">🌃 Night</button>
+        <button type="button" id="tod-live">🕒 Live</button>
+      </div>
       <div class="row"><label>Tilt X</label><input id="tiltx" type="range" min="-100" max="100" value="0" /></div>
       <div class="row"><label>Tilt Y</label><input id="tilty" type="range" min="-100" max="100" value="0" /></div>
       <div class="row">
@@ -68,6 +83,8 @@ export class DevLabPanel {
 
         this.emotionEl = this.root.querySelector("#emotion-id")!;
         this.batteryValEl = this.root.querySelector("#bat-v")!;
+        this.timeOfDayValEl = this.root.querySelector("#tod-v")!;
+        this.timeOfDaySlider = this.root.querySelector("#tod-slider")!;
         this.pauseCheckbox = this.root.querySelector("#lablock")!;
         this.emotionSelect = this.root.querySelector("#emo-select")!;
         this.activityEl = this.root.querySelector("#activity-id")!;
@@ -82,6 +99,13 @@ export class DevLabPanel {
         this.emotionEl.textContent = snapshot.emotion;
         this.batteryValEl.textContent = `${Math.round(this.hal.battery * 100)}%`;
         this.activityEl.textContent = snapshot.activity.label;
+
+        if (this.isLiveTimeOfDay && document.activeElement !== this.timeOfDaySlider) {
+            const now = new Date();
+            const liveHour = now.getHours() + now.getMinutes() / 60;
+            this.timeOfDaySlider.value = liveHour.toFixed(2);
+            this.timeOfDayValEl.textContent = `Live (${this.formatHour(liveHour)})`;
+        }
 
         const sig = snapshot.availableActivities.map((a) => a.id).join("|");
         if (sig !== this.renderedActivitySignature) {
@@ -107,6 +131,29 @@ export class DevLabPanel {
             const noiseValEl = this.root.querySelector<HTMLElement>("#noise-v");
             if (noiseSlider) noiseSlider.value = String(pct);
             if (noiseValEl) noiseValEl.textContent = `${pct}%`;
+        }
+    }
+
+    private formatHour(hour: number): string {
+        const wrapped = ((hour % 24) + 24) % 24;
+        const hh = Math.floor(wrapped);
+        const mm = Math.floor((wrapped - hh) * 60);
+        return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+    }
+
+    private setOverrideHour(hour: number | null): void {
+        if (hour === null) {
+            this.isLiveTimeOfDay = true;
+            const now = new Date();
+            const liveHour = now.getHours() + now.getMinutes() / 60;
+            this.timeOfDaySlider.value = liveHour.toFixed(2);
+            this.timeOfDayValEl.textContent = `Live (${this.formatHour(liveHour)})`;
+            this.renderer?.setTimeOfDay?.(null);
+        } else {
+            this.isLiveTimeOfDay = false;
+            this.timeOfDaySlider.value = hour.toFixed(2);
+            this.timeOfDayValEl.textContent = this.formatHour(hour);
+            this.renderer?.setTimeOfDay?.(hour);
         }
     }
 
@@ -192,7 +239,17 @@ export class DevLabPanel {
         bindRange("#noise", (v) => (this.hal.noiseLevel = v / 100));
         bindRange("#timescale", (v) => (this.hal.timeScale = v));
 
-        const indValEl = this.root.querySelector<HTMLElement>("#ind-v")!;
+        this.timeOfDaySlider.addEventListener("input", () => {
+            this.setOverrideHour(Number(this.timeOfDaySlider.value));
+        });
+
+        this.root.querySelector("#tod-dawn")!.addEventListener("click", () => this.setOverrideHour(6.75));
+        this.root.querySelector("#tod-day")!.addEventListener("click", () => this.setOverrideHour(13.0));
+        this.root.querySelector("#tod-sunset")!.addEventListener("click", () => this.setOverrideHour(18.75));
+        this.root.querySelector("#tod-night")!.addEventListener("click", () => this.setOverrideHour(22.5));
+        this.root.querySelector("#tod-live")!.addEventListener("click", () => this.setOverrideHour(null));
+
+        const indValEl = this.root.querySelector("#ind-v")!;
         bindRange("#independence", (v) => {
             indValEl.textContent = `${v}%`;
             this.engine.setIndependence(v / 100);

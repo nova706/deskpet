@@ -1,4 +1,4 @@
-import { ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
+import type { ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 
@@ -8,6 +8,8 @@ export class IdleRoamRoutine implements OrbActivityRoutine {
 
     enter(ctx: RoutineContext): void {
         ctx.navigator.setHopStyle("NONE");
+        ctx.navigator.clearLookTarget();
+        ctx.habitat?.setDockProp(null);
         this.pickNextWaypoint(ctx);
     }
 
@@ -34,6 +36,6 @@ export class IdleRoamRoutine implements OrbActivityRoutine {
     private pickNextWaypoint(ctx: RoutineContext): void {
         this.timer = 4.0 + Math.random() * 5.0;
         this.activeSpot = ctx.layout.pickSpot([], "ROAM", this.activeSpot?.key);
-        ctx.habitat?.setTarget(this.activeSpot.position, 0.42);
+        ctx.habitat?.setTarget(this.activeSpot.useStance.position, 0.42);
     }
 }

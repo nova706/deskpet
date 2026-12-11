@@ -1,6 +1,6 @@
 import type { InteractionStep } from "../../../../core/contracts/Activity";
 import type { HabitatProp, PropInteractionView } from "../../../../core/contracts/HabitatProp";
-import { computeInteractionStance, type ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
+import type { ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 
@@ -10,8 +10,8 @@ export class PropInteractRoutine implements OrbActivityRoutine {
     private stepElapsedSec = 0;
     private activeSpot: ResolvedSpot | null = null;
     private activeProp: HabitatProp<ActivityChoreography> | undefined;
-    private baseLookAt = { yaw: 0, pitch: 0 };
-    private arrived = false;
+    private baseYaw = 0;
+    private stage: "APPROACH" | "TURN_OUT" | "DOCK" | "ACTIVE" = "APPROACH";
     private travelElapsedSec = 0;
     private fallbackParticleTimer = 1.8;
 
@@ -32,6 +32,10 @@ export class PropInteractRoutine implements OrbActivityRoutine {
         this.beginCurrentStep(ctx);
     }
 
+    isDockedAtProp(): boolean {
+        return this.stage === "ACTIVE";
+    }
+
     update(ctx: RoutineContext): ActivityChoreography {
         const currentStep = this.steps[this.stepIndex];
         if (!currentStep || !this.activeSpot) {
@@ -44,27 +48,48 @@ export class PropInteractRoutine implements OrbActivityRoutine {
             vitality: ctx.vitality,
             mode: currentStep.mode ?? "CASUAL",
             stepElapsedSec: this.stepElapsedSec,
-            baseLookAt: this.baseLookAt,
+            baseYaw: this.baseYaw,
             lookAt: (yaw: number, pitch: number) => ctx.navigator.lookAt(yaw, pitch),
         };
 
-        if (!this.arrived) {
+        if (this.stage === "APPROACH") {
             this.travelElapsedSec += ctx.dtSec;
-            if (ctx.isAtTarget(0.14) || this.travelElapsedSec > 2.6) {
-                this.arrived = true;
+            ctx.navigator.lookAt(this.baseYaw, this.activeSpot.useStance.pitch);
+            if (ctx.isAtTarget(0.24) || this.travelElapsedSec > 2.4) {
+                if (this.activeSpot.useStance.backIn) {
+                    this.stage = "TURN_OUT";
+                    this.travelElapsedSec = 0;
+                    ctx.navigator.lookAt(this.activeSpot.useStance.yaw, this.activeSpot.useStance.pitch);
+                } else {
+                    this.stage = "ACTIVE";
+                    this.stepElapsedSec = 0;
+                    this.fallbackParticleTimer = 1.8;
+                    this.activeProp?.enterInteraction?.(interactionView);
+                }
+            }
+            return this.movingChoreography();
+        }
+
+        if (this.stage === "TURN_OUT") {
+            this.travelElapsedSec += ctx.dtSec;
+            if (this.travelElapsedSec >= 0.22) {
+                this.stage = "DOCK";
+                this.travelElapsedSec = 0;
+                ctx.habitat?.setDockProp(this.activeSpot.prop ?? null);
+                ctx.habitat?.setTarget(this.activeSpot.useStance.position, 0.72);
+            }
+            return this.movingChoreography();
+        }
+
+        if (this.stage === "DOCK") {
+            this.travelElapsedSec += ctx.dtSec;
+            if (ctx.isAtTarget(0.18) || this.travelElapsedSec > 1.6) {
+                this.stage = "ACTIVE";
                 this.stepElapsedSec = 0;
                 this.fallbackParticleTimer = 1.8;
                 this.activeProp?.enterInteraction?.(interactionView);
-            } else {
-                return {
-                    bounceY: 0,
-                    roll: 0,
-                    breathScale: 0,
-                    squash: 0,
-                    eyeOverride: "CURIOUS",
-                    particleToSpawn: null,
-                };
             }
+            return this.movingChoreography();
         }
 
         this.stepElapsedSec += ctx.dtSec;
@@ -77,6 +102,7 @@ export class PropInteractRoutine implements OrbActivityRoutine {
         }
 
         if (this.activeProp?.updateInteraction) {
+            ctx.navigator.lookAt(this.baseYaw, this.activeSpot.useStance.pitch);
             return this.activeProp.updateInteraction(interactionView);
         }
 
@@ -92,10 +118,7 @@ export class PropInteractRoutine implements OrbActivityRoutine {
         if (!step) return;
 
         this.activeSpot = ctx.layout.getByKey(step.poiId) ?? null;
-        this.activeProp = this.activeSpot?.prop as
-            | HabitatProp<ActivityChoreography>
-            | undefined;
-        this.arrived = false;
+        this.activeProp = this.activeSpot?.prop as HabitatProp<ActivityChoreography> | undefined;
         this.travelElapsedSec = 0;
         this.stepElapsedSec = 0;
 
@@ -104,11 +127,30 @@ export class PropInteractRoutine implements OrbActivityRoutine {
         const isUrgent = step.mode === "URGENT";
         ctx.navigator.setHopStyle(isUrgent ? "STOMP" : "BOUNCE");
 
-        const stance = computeInteractionStance(this.activeSpot.position);
-        this.baseLookAt = stance.lookAt;
+        if (this.activeSpot.useStance.backIn) {
+            this.stage = "APPROACH";
+            ctx.habitat?.setDockProp(null);
+            this.baseYaw = this.activeSpot.useStance.yaw;
+            ctx.habitat?.setTarget(this.activeSpot.inspectStance.position, isUrgent ? 1.45 : 0.95);
+            ctx.navigator.lookAt(this.activeSpot.inspectStance.yaw, this.activeSpot.inspectStance.pitch);
+        } else {
+            this.stage = "APPROACH";
+            ctx.habitat?.setDockProp(this.activeSpot.prop ?? null);
+            this.baseYaw = this.activeSpot.useStance.yaw;
+            ctx.habitat?.setTarget(this.activeSpot.useStance.position, isUrgent ? 1.45 : 0.95);
+            ctx.navigator.lookAt(this.baseYaw, this.activeSpot.useStance.pitch);
+        }
+    }
 
-        ctx.habitat?.setTarget(stance.position, isUrgent ? 1.45 : 0.95);
-        ctx.navigator.lookAt(stance.lookAt.yaw, stance.lookAt.pitch);
+    private movingChoreography(): ActivityChoreography {
+        return {
+            bounceY: 0,
+            roll: 0,
+            breathScale: 0,
+            squash: 0,
+            eyeOverride: "CURIOUS",
+            particleToSpawn: null,
+        };
     }
 
     private defaultInteraction(ctx: RoutineContext): ActivityChoreography {

@@ -33,7 +33,12 @@ export class OrbBotCartridge implements PetCartridge {
     private readonly propPainter = new HabitatPropPainter(this.habitat.props);
 
     createRenderer(): PetRenderer {
-        return new OrbBotRenderer(this.habitat.layout, this.propPainter, this.habitat.theme);
+        return new OrbBotRenderer(
+            this.habitat.layout,
+            this.propPainter,
+            this.habitat.theme,
+            this.habitat.drawShell,
+        );
     }
 
     createGames(): MiniGame[] {
@@ -45,8 +50,20 @@ export class OrbBotCartridge implements PetCartridge {
             new SleepingBehavior(),
             new PropInteractBehavior(
                 this.habitat.layout,
-                (normX, normY, cameraX) => {
-                    const hit = this.propPainter.hitTest(normX, normY, DISPLAY_WIDTH, DISPLAY_HEIGHT, cameraX);
+                (screenX, screenY, cameraX, cameraY, zoom) => {
+
+                    const hit = this.propPainter.hitTest(screenX, screenY, {
+                        width: DISPLAY_WIDTH,
+                        height: DISPLAY_HEIGHT,
+                        cameraX,
+                        cameraY,
+                        zoom,
+                        activity: CoreActivity.NONE,
+                        isCharging: false,
+                        audioLevel: 0,
+                        audioBands: [0, 0, 0, 0],
+                        timeOfDay: 0
+                    });
                     return hit ? (this.habitat.layout.getKeyForProp(hit) ?? null) : null;
                 },
                 (prop, ctx) => {

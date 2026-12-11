@@ -1,3 +1,5 @@
+import { DISPLAY_HEIGHT, DISPLAY_WIDTH } from "../../../../core/contracts/HardwareHAL";
+import { screenTapToFloorPoint } from "../../../../core/habitat/IsoProjection";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 
@@ -11,17 +13,26 @@ export class AskToPlayRoutine implements OrbActivityRoutine {
         this.arrived = false;
         this.travelElapsed = 0;
         ctx.navigator.setHopStyle("BOUNCE");
-        const fx = ctx.snapshot.activity.focusX ?? 0;
-        const fy = ctx.snapshot.activity.focusY ?? -0.05;
-        const worldX = ctx.snapshot.habitat.cameraX + fx * 0.55;
-        ctx.habitat?.setTarget({ x: worldX, y: fy * 0.45, z: 0.92 }, 1.4);
+
+        const hab = ctx.snapshot.habitat;
+        const frontSpot = screenTapToFloorPoint(
+            DISPLAY_WIDTH * 0.5,
+            DISPLAY_HEIGHT * 0.68,
+            DISPLAY_WIDTH,
+            DISPLAY_HEIGHT,
+            hab.cameraX,
+            hab.cameraY,
+            0.8,
+            hab.zoom,
+        );
+        ctx.habitat?.setTarget({ gx: frontSpot.gx, gy: frontSpot.gy, gz: 0.65 }, 1.4);
         ctx.navigator.lookAt(0, -0.08);
     }
 
     update(ctx: RoutineContext): ActivityChoreography {
         if (!this.arrived) {
             this.travelElapsed += ctx.dtSec;
-            if (ctx.isAtTarget(0.13) || this.travelElapsed > 2.2) {
+            if (ctx.isAtTarget(0.28) || this.travelElapsed > 2.2) {
                 this.arrived = true;
             } else {
                 return {

@@ -4,9 +4,16 @@ import { Emotion } from "../contracts/Emotion";
 import type { HabitatProp } from "../contracts/HabitatProp";
 import { Trigger, type TriggerPayload } from "../contracts/Trigger";
 import { HabitatLayout } from "../habitat/HabitatLayout";
+import { ISO_STAGE } from "../habitat/IsoProjection";
 import type { StatVector } from "../models/StatVector";
 
-export type PropHitTestFn = (normX: number, normY: number, cameraX: number) => string | null;
+export type PropHitTestFn = (
+    screenX: number,
+    screenY: number,
+    cameraX: number,
+    cameraY: number,
+    zoom: number,
+) => string | null;
 
 export type PropFollowUpFn = (
     prop: HabitatProp | undefined,
@@ -53,7 +60,9 @@ export class PropInteractBehavior implements ActivityBehavior {
         }
 
         const camX = payload.cameraX ?? 0;
-        const hitKey = this.hitTestSpot ? this.hitTestSpot(payload.x, payload.y, camX) : null;
+        const camY = payload.cameraY ?? 0;
+        const zoom = payload.zoom ?? ISO_STAGE.DEFAULT_ZOOM;
+        const hitKey = this.hitTestSpot ? this.hitTestSpot(payload.x, payload.y, camX, camY, zoom) : null;
         if (!hitKey) {
             return null;
         }

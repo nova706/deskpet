@@ -1,3 +1,4 @@
+import { ISO_STAGE } from "../../../../core/habitat/IsoProjection";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 
@@ -9,6 +10,7 @@ export class ZoomiesRoutine implements OrbActivityRoutine {
     enter(ctx: RoutineContext): void {
         this.particleTimer = 0.4;
         ctx.navigator.setHopStyle("BOUNCE");
+        ctx.navigator.clearLookTarget();
         this.dashToNextCorner(ctx);
     }
 
@@ -40,11 +42,15 @@ export class ZoomiesRoutine implements OrbActivityRoutine {
     private dashToNextCorner(ctx: RoutineContext): void {
         this.dashTimer = 0.65 + Math.random() * 0.45;
         this.lastSide *= -1;
-        const tx = this.lastSide * (0.65 + Math.random() * 0.25);
-        const ty = (Math.random() * 2 - 1) * 0.72;
-        const tz = 0.18 + Math.random() * 0.74;
 
-        ctx.habitat?.setTarget({ x: tx, y: ty, z: tz }, 2.35);
-        ctx.navigator.lookAt(tx * 0.9, ty * 0.45);
+        const margin = 0.85;
+        const midX = ISO_STAGE.GRID_W * 0.5;
+        const spanX = midX - margin;
+        const tgx = midX + this.lastSide * (0.45 + Math.random() * 0.55) * spanX;
+        const tgy = margin + Math.random() * (ISO_STAGE.GRID_D - margin * 2);
+        const tgz = 0.25 + Math.random() * 0.85;
+
+        ctx.habitat?.setTarget({ gx: tgx, gy: tgy, gz: tgz }, 2.35);
+        ctx.navigator.lookAt(this.lastSide * 0.75, 0.12);
     }
 }

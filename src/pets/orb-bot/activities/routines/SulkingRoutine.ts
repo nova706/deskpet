@@ -1,4 +1,4 @@
-import { ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
+import type { ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 
@@ -12,19 +12,22 @@ export class SulkingRoutine implements OrbActivityRoutine {
         this.tuckedIn = false;
         this.travelElapsed = 0;
         ctx.navigator.setHopStyle("NONE");
+        ctx.habitat?.setDockProp(null);
+
         this.activeSpot = ctx.layout.pickSpot([], "SULK", this.activeSpot?.key);
-        this.sulkSide = this.activeSpot.position.x < 0 ? -1 : 1;
-        ctx.habitat?.setTarget(this.activeSpot.position, 0.52);
+        const pos = this.activeSpot.useStance.position;
+        this.sulkSide = pos.gx >= pos.gy ? 1 : -1;
+        ctx.habitat?.setTarget(pos, 0.52);
         ctx.navigator.lookAt(this.sulkSide * 0.5, 0.25);
     }
 
     update(ctx: RoutineContext): ActivityChoreography {
         if (!this.tuckedIn) {
             this.travelElapsed += ctx.dtSec;
-            if (ctx.isAtTarget(0.14) || this.travelElapsed > 3.2) {
+            if (ctx.isAtTarget(0.28) || this.travelElapsed > 3.2) {
                 this.tuckedIn = true;
-                const look = this.activeSpot?.lookAt ?? { yaw: this.sulkSide * 1.25, pitch: 0.35 };
-                ctx.navigator.lookAt(look.yaw, look.pitch);
+                const stance = this.activeSpot?.useStance;
+                ctx.navigator.lookAt(stance?.yaw ?? this.sulkSide * 1.25, stance?.pitch ?? 0.35);
             }
         }
 

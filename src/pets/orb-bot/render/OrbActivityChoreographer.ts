@@ -2,7 +2,7 @@ import type { ActivityId } from "../../../core/contracts/Activity";
 import type { EngineSnapshot } from "../../../core/contracts/EngineSnapshot";
 import type { HabitatController } from "../../../core/contracts/PetRenderer";
 import { HabitatLayout } from "../../../core/habitat/HabitatLayout";
-import { Vec3 } from "../../../core/habitat/HabitatPhysics";
+import type { IsoPoint } from "../../../core/habitat/IsoProjection";
 import { OrbActivity } from "../activities/OrbActivityIds";
 import { AskToPlayRoutine } from "../activities/routines/AskToPlayRoutine";
 import { AtGlassRoutine } from "../activities/routines/AtGlassRoutine";
@@ -32,12 +32,10 @@ export class OrbActivityChoreographer {
     private readonly fallbackRoutine = new IdleRoamRoutine();
     private lastActivity: ActivityId = OrbActivity.NONE;
     private lastElapsedMs = 0;
-    private lastTarget: Vec3 = { x: 0, y: 0.1, z: 0.55 };
+    private lastTarget: IsoPoint = { gx: 3.5, gy: 3.5, gz: 0.45 };
     private phase = 0;
 
-    constructor(
-        private readonly layout: HabitatLayout,
-    ) {
+    constructor(private readonly layout: HabitatLayout) {
         this.routines.set(OrbActivity.NONE, this.fallbackRoutine);
         this.routines.set(OrbActivity.AT_GLASS, new AtGlassRoutine());
         this.routines.set(OrbActivity.ASK_TO_PLAY, new AskToPlayRoutine());
@@ -52,6 +50,10 @@ export class OrbActivityChoreographer {
 
     getActivePoiId(): string | undefined {
         return this.routines.get(this.lastActivity)?.getActivePoiId?.();
+    }
+
+    isDockedAtProp(): boolean {
+        return this.routines.get(this.lastActivity)?.isDockedAtProp?.() ?? false;
     }
 
     update(
@@ -73,13 +75,14 @@ export class OrbActivityChoreographer {
             ? {
                 setTarget: (target, speedMultiplier) => {
                     this.lastTarget = {
-                        x: target.x ?? this.lastTarget.x,
-                        y: target.y ?? this.lastTarget.y,
-                        z: target.z ?? this.lastTarget.z,
+                        gx: target.gx ?? this.lastTarget.gx,
+                        gy: target.gy ?? this.lastTarget.gy,
+                        gz: target.gz ?? this.lastTarget.gz,
                     };
                     habitat.setTarget(target, speedMultiplier);
                 },
                 setFreeFloating: (free) => habitat.setFreeFloating(free),
+                setDockProp: (prop) => habitat.setDockProp(prop),
             }
             : undefined;
 
@@ -92,12 +95,12 @@ export class OrbActivityChoreographer {
             navigator,
             layout: this.layout,
             habitat: trackedHabitat,
-            isAtTarget: (threshold = 0.11) => {
+            isAtTarget: (threshold = 0.25) => {
                 const hab = snapshot.habitat;
                 const dist = Math.hypot(
-                    this.lastTarget.x - hab.x,
-                    this.lastTarget.y - hab.y,
-                    this.lastTarget.z - hab.z,
+                    this.lastTarget.gx - hab.gx,
+                    this.lastTarget.gy - hab.gy,
+                    this.lastTarget.gz - hab.gz,
                 );
                 return dist <= threshold;
             },

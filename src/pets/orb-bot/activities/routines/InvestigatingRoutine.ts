@@ -1,18 +1,29 @@
 import { Emotion } from "../../../../core/contracts/Emotion";
-import { ResolvedSpot, screenTapToInteriorPoint } from "../../../../core/habitat/HabitatLayout";
+import { DISPLAY_HEIGHT, DISPLAY_WIDTH } from "../../../../core/contracts/HardwareHAL";
+import type { ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
+import { screenTapToFloorPoint, type IsoPoint } from "../../../../core/habitat/IsoProjection";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbEmoteType } from "../../render/OrbPoseCatalog";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 
 export class InvestigatingRoutine implements OrbActivityRoutine {
     private activeSpot: ResolvedSpot | null = null;
+    private floorInspectPoint: IsoPoint | null = null;
     private waypointTimer = 0;
     private particleTimer = 1.2;
+    private arrived = false;
+    private travelElapsed = 0;
 
     enter(ctx: RoutineContext): void {
+        ctx.habitat?.setDockProp(null);
+        ctx.navigator.clearLookTarget();
+
         const { isSingleSpot, moveStyle, moveSpeed, nextDwellSec } = this.resolvePacing(ctx);
         ctx.navigator.setHopStyle(moveStyle);
         this.waypointTimer = nextDwellSec;
+        this.arrived = false;
+        this.travelElapsed = 0;
+        this.floorInspectPoint = null;
 
         const requestedPoi = ctx.snapshot.activity.targetPoiId
             ? ctx.layout.getByKey(ctx.snapshot.activity.targetPoiId)
@@ -20,24 +31,30 @@ export class InvestigatingRoutine implements OrbActivityRoutine {
 
         if (requestedPoi) {
             this.activeSpot = requestedPoi;
-            ctx.habitat?.setTarget(requestedPoi.position, moveSpeed);
-            const look = requestedPoi.lookAt ?? this.computeWallFacingGaze(requestedPoi.position.x, requestedPoi.position.y, requestedPoi.position.z);
-            ctx.navigator.lookAt(look.yaw, look.pitch);
+            ctx.habitat?.setTarget(requestedPoi.inspectStance.position, moveSpeed);
         } else if (
             isSingleSpot &&
             ctx.snapshot.activity.focusX !== undefined &&
             ctx.snapshot.activity.focusY !== undefined
         ) {
             this.activeSpot = null;
-            const camX = ctx.snapshot.triggerPayload?.cameraX ?? ctx.snapshot.habitat.cameraX;
-            const target = screenTapToInteriorPoint(
+            const hab = ctx.snapshot.habitat;
+            const floorTarget = screenTapToFloorPoint(
                 ctx.snapshot.activity.focusX,
                 ctx.snapshot.activity.focusY,
-                camX,
+                DISPLAY_WIDTH,
+                DISPLAY_HEIGHT,
+                ctx.snapshot.triggerPayload?.cameraX ?? hab.cameraX,
+                ctx.snapshot.triggerPayload?.cameraY ?? hab.cameraY,
+                0.85,
+                ctx.snapshot.triggerPayload?.zoom ?? hab.zoom,
             );
-            ctx.habitat?.setTarget(target, moveSpeed);
-            const look = this.computeWallFacingGaze(target.x, target.y, target.z);
-            ctx.navigator.lookAt(look.yaw, look.pitch);
+            this.floorInspectPoint = floorTarget;
+
+            // Hover slightly offset from the tapped floor point so the bot can look down at it
+            const hoverGx = Math.max(0.85, floorTarget.gx - 0.35);
+            const hoverGy = Math.max(0.85, floorTarget.gy - 0.35);
+            ctx.habitat?.setTarget({ gx: hoverGx, gy: hoverGy, gz: 0.65 }, moveSpeed);
         } else {
             this.pickRandomPoi(ctx, moveSpeed, nextDwellSec);
         }
@@ -53,6 +70,19 @@ export class InvestigatingRoutine implements OrbActivityRoutine {
 
         if (!isSingleSpot && this.waypointTimer <= 0) {
             this.pickRandomPoi(ctx, moveSpeed, nextDwellSec);
+        }
+
+        // Turn toward travel direction while flying; lock onto prop or floor point upon arrival
+        if (!this.arrived) {
+            this.travelElapsed += ctx.dtSec;
+            if (ctx.isAtTarget(0.26) || this.travelElapsed > 2.2) {
+                this.arrived = true;
+                this.applyInspectLookAt(ctx);
+            } else {
+                ctx.navigator.clearLookTarget();
+            }
+        } else {
+            this.applyInspectLookAt(ctx);
         }
 
         let bounceY = 0;
@@ -92,31 +122,39 @@ export class InvestigatingRoutine implements OrbActivityRoutine {
         return this.activeSpot?.key;
     }
 
-    private pickRandomPoi(ctx: RoutineContext, moveSpeed: number, dwellSec: number): void {
-        this.waypointTimer = dwellSec;
-        this.activeSpot = ctx.layout.pickRandomProp(this.activeSpot?.key) || ctx.layout.pickSpot([], "ROAM", this.activeSpot?.key);
-        ctx.habitat?.setTarget(this.activeSpot.position, moveSpeed);
-        const look = this.activeSpot.lookAt ?? this.computeWallFacingGaze(
-            this.activeSpot.position.x,
-            this.activeSpot.position.y,
-            this.activeSpot.position.z,
-        );
-        ctx.navigator.lookAt(look.yaw, look.pitch);
+    private applyInspectLookAt(ctx: RoutineContext): void {
+        if (this.activeSpot) {
+            const scan = Math.sin(ctx.phase * 1.4) * 0.14;
+            ctx.navigator.lookAt(
+                this.activeSpot.inspectStance.yaw + scan,
+                this.activeSpot.inspectStance.pitch,
+            );
+            return;
+        }
+
+        if (this.floorInspectPoint) {
+            const hab = ctx.snapshot.habitat;
+            const dgx = this.floorInspectPoint.gx - hab.gx;
+            const dgy = this.floorInspectPoint.gy - hab.gy;
+            const screenDx = dgx - dgy;
+            const screenDy = (dgx + dgy) * 0.5;
+            const yaw = Math.max(-1.25, Math.min(1.25, Math.atan2(screenDx, Math.max(0.15, screenDy)) * 0.75));
+            const scan = Math.sin(ctx.phase * 1.6) * 0.12;
+            ctx.navigator.lookAt(yaw + scan, 0.34);
+        }
     }
 
-    /** Turns the orb's gaze inward toward the back/side walls rather than facing the glass */
-    private computeWallFacingGaze(
-        targetX: number,
-        targetY: number,
-        targetZ: number,
-    ): { yaw: number; pitch: number } {
-        const sign = targetX >= 0 ? 1 : -1;
-        // Deeper Z (closer to back wall) turns further away from camera (~2.1 rad); side walls turn ~1.5 rad
-        const depthTurn = targetZ < 0.35 ? 2.1 : 1.55;
-        return {
-            yaw: sign * depthTurn,
-            pitch: Math.max(-0.45, Math.min(0.45, targetY * 0.45)),
-        };
+    private pickRandomPoi(ctx: RoutineContext, moveSpeed: number, dwellSec: number): void {
+        this.waypointTimer = dwellSec;
+        this.arrived = false;
+        this.travelElapsed = 0;
+        this.floorInspectPoint = null;
+        ctx.navigator.clearLookTarget();
+
+        this.activeSpot =
+            ctx.layout.pickRandomProp(this.activeSpot?.key) ??
+            ctx.layout.pickSpot([], "ROAM", this.activeSpot?.key);
+        ctx.habitat?.setTarget(this.activeSpot.inspectStance.position, moveSpeed);
     }
 
     private resolvePacing(ctx: RoutineContext) {

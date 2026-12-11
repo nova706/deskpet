@@ -1,105 +1,29 @@
 import { OrbActivity } from "../pets/orb-bot/activities/OrbActivityIds";
 import type { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityChoreographer";
 import {
+    BaseHabitatProp,
     PROP_PALETTE,
     type AtmosphereLightSource,
-    type HabitatProp,
+    type IsoPlacement,
     type PropInteractionView,
     type PropRenderContext,
 } from "../core/contracts/HabitatProp";
-import { drawSvgLayers, type SvgPathLayer } from "../core/habitat/SvgPathRenderer";
+import { drawIsoBox, drawIsoDiamond, drawIsoFaceInset } from "../core/habitat/IsoCanvasHelper";
+import { ISO_STAGE } from "../core/habitat/IsoProjection";
 
-const STEREO_VIEWBOX = { w: 236, h: 158 } as const;
-
-const STEREO_SYSTEM_LAYERS: readonly SvgPathLayer[] = [
-    // --- LEFT SPEAKER TOWER ---
-    {
-        d: "M 10 6 H 62 L 68 16 H 4 Z",
-        fill: PROP_PALETTE.BODY_LIGHT,
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 1.6,
-    },
-    {
-        d: "M 8 16 H 64 A 5 5 0 0 1 69 21 V 153 A 5 5 0 0 1 64 158 H 8 A 5 5 0 0 1 3 153 V 21 A 5 5 0 0 1 8 16 Z",
-        fill: PROP_PALETTE.BODY_MID,
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 1.8,
-    },
-    // Left tower woofer wells
-    {
-        d: "M 17 50 A 19 19 0 1 0 55 50 A 19 19 0 1 0 17 50 Z M 17 112 A 19 19 0 1 0 55 112 A 19 19 0 1 0 17 112 Z",
-        fill: PROP_PALETTE.BODY_DARK,
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 1.6,
-    },
-
-    // --- RIGHT SPEAKER TOWER ---
-    {
-        d: "M 174 6 H 226 L 232 16 H 168 Z",
-        fill: PROP_PALETTE.BODY_LIGHT,
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 1.6,
-    },
-    {
-        d: "M 172 16 H 228 A 5 5 0 0 1 233 21 V 153 A 5 5 0 0 1 228 158 H 172 A 5 5 0 0 1 167 153 V 21 A 5 5 0 0 1 172 16 Z",
-        fill: PROP_PALETTE.BODY_MID,
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 1.8,
-    },
-    // Right tower woofer wells
-    {
-        d: "M 181 50 A 19 19 0 1 0 219 50 A 19 19 0 1 0 181 50 Z M 181 112 A 19 19 0 1 0 219 112 A 19 19 0 1 0 181 112 Z",
-        fill: PROP_PALETTE.BODY_DARK,
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 1.6,
-    },
-
-    // --- CENTER CYBER-AMP CONSOLE ---
-    // Top bevel & chassis
-    {
-        d: "M 78 64 H 158 L 163 72 H 73 Z",
-        fill: PROP_PALETTE.BODY_LIGHT,
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 1.6,
-    },
-    {
-        d: "M 76 72 H 160 A 5 5 0 0 1 165 77 V 153 A 5 5 0 0 1 160 158 H 76 A 5 5 0 0 1 71 153 V 77 A 5 5 0 0 1 76 72 Z",
-        fill: PROP_PALETTE.BODY_MID,
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 1.8,
-    },
-    // Recessed glass equalizer display screen on center amp
-    {
-        d: "M 82 80 H 154 A 3 3 0 0 1 157 83 V 126 A 3 3 0 0 1 154 129 H 82 A 3 3 0 0 1 79 126 V 83 A 3 3 0 0 1 82 80 Z",
-        fill: "#070e1c",
-        stroke: "rgba(56, 189, 248, 0.45)",
-        strokeWidth: 1.4,
-    },
-    // Rotary gain/bass dials & status LEDs below screen
-    {
-        d: "M 86 143 A 7 7 0 1 0 100 143 A 7 7 0 1 0 86 143 Z M 136 143 A 7 7 0 1 0 150 143 A 7 7 0 1 0 136 143 Z",
-        fill: PROP_PALETTE.BODY_DARK,
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 1.5,
-    },
-    {
-        d: "M 108 141 H 114 V 145 H 108 Z M 122 141 H 128 V 145 H 122 Z",
-        fill: PROP_PALETTE.MINT,
-    },
-];
-
-export class SpeakersProp implements HabitatProp {
+export class SpeakersProp extends BaseHabitatProp<ActivityChoreography> {
+    public readonly footprint = { spanX: 0.65, spanY: 1.95, heightZ: 1.55 };
     private particleTimer = 1.4;
-    private smoothBands = [0.08, 0.08, 0.08, 0.08];
-    public readonly bounds = { w: 236, h: 158, anchorX: 0.5, anchorY: 1.0 };
+    private smoothBands: number[] = [0.08, 0.08, 0.08, 0.08];
     private tapFlash = 0;
 
-    constructor(
-        public readonly x: number,
-        public readonly y: number,
-        public readonly z: number,
-        public readonly scale = 1,
-    ) { }
+    constructor(placement: IsoPlacement) {
+        super({
+            inspectOffset: { dgx: 1.35, dgy: 0.0, dgz: 0.5 },
+            useOffset: { dgx: 1.05, dgy: 0.0, dgz: 0.55 },
+            ...placement,
+        });
+    }
 
     onTap(): void {
         this.tapFlash = 1;
@@ -109,11 +33,11 @@ export class SpeakersProp implements HabitatProp {
         const isJamming = renderCtx.activity === OrbActivity.JAMMING || isFocused;
         const bassEnergy = this.smoothBands[0] ?? 0.1;
         return {
-            x: this.x,
-            y: 1.0,
-            z: this.z + 0.08,
+            gx: this.gx + 0.65,
+            gy: this.gy,
+            gz: this.gz,
             color: isJamming ? PROP_PALETTE.MINT : PROP_PALETTE.CYAN,
-            radius: 120,
+            radius: 105,
             intensity: Math.min(1.2, (isJamming ? 0.65 : 0.28) + bassEnergy * 0.5 + this.tapFlash * 0.6),
         };
     }
@@ -147,12 +71,12 @@ export class SpeakersProp implements HabitatProp {
         isFocused: boolean,
         renderCtx: PropRenderContext,
     ): void {
-        const w = 236;
-        const h = 158;
+        const hw = ISO_STAGE.TILE_HALF_W;
+        const hh = ISO_STAGE.TILE_HALF_H;
+        const zPx = hh * 2;
         const isJamming = renderCtx.activity === OrbActivity.JAMMING || isFocused;
         this.tapFlash = Math.max(0, this.tapFlash - 0.05);
 
-        // Blend live FFT bands with rhythmic fallback if jamming without mic input
         const livePeak = Math.max(...renderCtx.audioBands);
         for (let i = 0; i < 4; i++) {
             const liveVal = renderCtx.audioBands[i] ?? 0;
@@ -169,66 +93,54 @@ export class SpeakersProp implements HabitatProp {
         const bassEnergy = this.smoothBands[0];
         const midEnergy = this.smoothBands[2];
 
-        // 1. Wide grounding floor shadow under stereo system
-        ctx.fillStyle = "rgba(0, 0, 0, 0.44)";
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 124, 15, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 2. Render SVG stereo towers & center amp chassis
-        drawSvgLayers(
-            ctx,
-            STEREO_SYSTEM_LAYERS,
-            STEREO_VIEWBOX.w,
-            STEREO_VIEWBOX.h,
-            w,
-            h,
-            0.5,
-            1.0,
-        );
-
-        // 3. Transform into viewBox coordinates for pulsing speaker cones & live equalizer bars
+        // 1. Isometric floor shadow
         ctx.save();
-        ctx.translate(-w * 0.5, -h);
+        ctx.translate(3, 3);
+        drawIsoDiamond(ctx, 0.75, 2.05, "rgba(0, 0, 0, 0.44)");
+        ctx.restore();
 
-        // Left & Right Tower Speaker Cones (reacting to live sub-bass & mid frequencies)
-        const towerCentersX = [36, 200];
-        for (const cx of towerCentersX) {
-            // Top mid-range driver
-            const topR = 5.5 + midEnergy * 4.5;
-            ctx.fillStyle =
-                isJamming || livePeak > 0.15 || this.tapFlash > 0.15
-                    ? PROP_PALETTE.MINT
-                    : PROP_PALETTE.CYAN;
-            ctx.beginPath();
-            ctx.arc(cx, 50, topR, 0, Math.PI * 2);
-            ctx.fill();
+        // 2. Left & Right 3D Speaker Towers (at gy = -0.68 and gy = +0.68, facing +gx)
+        this.drawSpeaker(ctx, -0.68, midEnergy, bassEnergy, livePeak, isJamming);
 
-            // Bottom sub-bass woofer
-            const botR = 6.5 + bassEnergy * 6.0;
-            ctx.fillStyle =
-                isJamming || livePeak > 0.15 || this.tapFlash > 0.15
-                    ? PROP_PALETTE.CYAN
-                    : "#2563eb";
-            ctx.beginPath();
-            ctx.arc(cx, 112, botR, 0, Math.PI * 2);
-            ctx.fill();
+        // 3. Center 3D Cyber-Amp Console (gy = 0, heightZ: 0.88)
+        drawIsoBox(ctx, 0.50, 0.78, 0.88, {
+            top: PROP_PALETTE.BODY_LIGHT,
+            left: PROP_PALETTE.BODY_MID,
+            right: "#111a2e",
+            stroke: PROP_PALETTE.STROKE,
+            strokeWidth: 1.5,
+        });
 
-            // Subtle bass shockwave ring when bass hits hard or tapped
-            if (bassEnergy > 0.45 || this.tapFlash > 0.1) {
-                const ringAlpha = Math.max((bassEnergy - 0.45) * 0.9, this.tapFlash * 0.75);
-                ctx.strokeStyle = `rgba(56, 189, 248, ${ringAlpha})`;
-                ctx.lineWidth = 1.5 + this.tapFlash;
-                ctx.beginPath();
-                ctx.arc(cx, 112, 13 + bassEnergy * 5 + (1 - this.tapFlash) * 4, 0, Math.PI * 2);
-                ctx.stroke();
-            }
-        }
+        // Equalizer screen on +gx front-right face of center amp
+        const ampGx = 0.255;
+        const hy = 0.32;
+        const zBot = 0.30;
+        const zTop = 0.78;
 
-        // Center Amp Live Equalizer Bars (8 segmented LED bars driven by the 4 FFT bands)
-        const screenX = 85;
-        const screenBottomY = 124;
-        const maxBarH = 38;
+        const p0 = { x: (ampGx - -hy) * hw, y: (ampGx + -hy) * hh - zTop * zPx };
+        const p1 = { x: (ampGx - hy) * hw, y: (ampGx + hy) * hh - zTop * zPx };
+        const p2 = { x: (ampGx - hy) * hw, y: (ampGx + hy) * hh - zBot * zPx };
+        const p3 = { x: (ampGx - -hy) * hw, y: (ampGx + -hy) * hh - zBot * zPx };
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.lineTo(p3.x, p3.y);
+        ctx.closePath();
+        ctx.fillStyle = "#070e1c";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.5)";
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+        ctx.clip();
+
+        const scrPt = (u: number, v: number) => ({
+            x: p0.x + (p1.x - p0.x) * u,
+            y: p0.y + (p1.y - p0.y) * u + (p3.y - p0.y) * v,
+        });
+
         const barColors = [
             PROP_PALETTE.CYAN,
             PROP_PALETTE.CYAN,
@@ -244,17 +156,95 @@ export class SpeakersProp implements HabitatProp {
             const bandIdx = Math.floor(col / 2);
             const jitter = 0.88 + 0.12 * Math.sin(timeSec * 11 + col * 1.9);
             const level = Math.min(1, this.smoothBands[bandIdx] * jitter);
-            const barH = Math.max(3, level * maxBarH);
-            const bx = screenX + col * 8.5;
+            const hFrac = Math.max(0.12, level * 0.82);
+            const u0 = 0.08 + col * 0.108;
+            const u1 = u0 + 0.075;
+            const vTop = 0.92 - hFrac;
+            const vBot = 0.92;
+
+            const b0 = scrPt(u0, vTop);
+            const b1 = scrPt(u1, vTop);
+            const b2 = scrPt(u1, vBot);
+            const b3 = scrPt(u0, vBot);
 
             ctx.fillStyle = barColors[col];
-            ctx.fillRect(bx, screenBottomY - barH, 6, barH);
-
-            // Peak cap dot floating just above each bar
-            ctx.fillStyle = "#e2f2ff";
-            ctx.fillRect(bx, screenBottomY - barH - 3, 6, 1.5);
+            ctx.beginPath();
+            ctx.moveTo(b0.x, b0.y);
+            ctx.lineTo(b1.x, b1.y);
+            ctx.lineTo(b2.x, b2.y);
+            ctx.lineTo(b3.x, b3.y);
+            ctx.closePath();
+            ctx.fill();
         }
 
+        ctx.restore();
+
+        this.drawSpeaker(ctx, 0.68, midEnergy, bassEnergy, livePeak, isJamming);
+    }
+
+    private drawSpeaker(ctx: CanvasRenderingContext2D, towerGy: number, midEnergy: number, bassEnergy: number, livePeak: number, isJamming: boolean): void {
+        const hw = ISO_STAGE.TILE_HALF_W;
+        const hh = ISO_STAGE.TILE_HALF_H;
+        const zPx = hh * 2;
+
+        ctx.save();
+        ctx.translate(-towerGy * hw, towerGy * hh);
+        drawIsoBox(ctx, 0.56, 0.54, 1.52, {
+            top: PROP_PALETTE.BODY_LIGHT,
+            left: PROP_PALETTE.BODY_MID,
+            right: "#111a2e",
+            stroke: PROP_PALETTE.STROKE,
+            strokeWidth: 1.5,
+        });
+
+        drawIsoFaceInset(ctx, "LEFT", 0.275, -0.20, 0.20, 0.16, 1.34, {
+            fill: "#162138",
+            stroke: "#2d4166",
+            ventCount: 5,
+            ventColor: "#0a101d",
+        });
+
+        // Top mid-range woofer & bottom sub-woofer projected onto +gx front-right face
+        const faceGx = 0.285;
+        for (const [gz, baseR, energy, activeColor, idleColor] of [
+            [1.08, 10, midEnergy, PROP_PALETTE.MINT, PROP_PALETTE.CYAN],
+            [0.48, 13, bassEnergy, PROP_PALETTE.CYAN, "#2563eb"],
+        ] as const) {
+            const cx = faceGx * hw;
+            const cy = faceGx * hh - gz * zPx;
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            // Shear to match +gx front-right face (slope -0.5)
+            ctx.transform(0.85, -0.425, 0, 1, 0, 0);
+
+            // Speaker well
+            ctx.fillStyle = PROP_PALETTE.BODY_DARK;
+            ctx.strokeStyle = PROP_PALETTE.STROKE;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(0, 0, baseR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // Pulsing driver cone
+            const driverR = baseR * (0.42 + energy * 0.32);
+            ctx.fillStyle =
+                isJamming || livePeak > 0.15 || this.tapFlash > 0.15 ? activeColor : idleColor;
+            ctx.beginPath();
+            ctx.arc(0, 0, driverR, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (gz < 0.7 && (bassEnergy > 0.45 || this.tapFlash > 0.1)) {
+                const ringAlpha = Math.max((bassEnergy - 0.45) * 0.9, this.tapFlash * 0.75);
+                ctx.strokeStyle = `rgba(56, 189, 248, ${ringAlpha})`;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.arc(0, 0, baseR + 2 + bassEnergy * 4, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
         ctx.restore();
     }
 }

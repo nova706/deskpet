@@ -1,4 +1,4 @@
-import { ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
+import type { ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
 import { ArcadeProp } from "../../../../props/ArcadeProp";
 import { SpeakersProp } from "../../../../props/SpeakersProp";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
@@ -15,18 +15,23 @@ export class JammingRoutine implements OrbActivityRoutine {
         this.arrived = false;
         this.travelElapsed = 0;
         ctx.navigator.setHopStyle("BOUNCE");
+        ctx.habitat?.setDockProp(null);
+
         this.activeSpot = ctx.layout.pickSpot([SpeakersProp, ArcadeProp], "JAM", this.activeSpot?.key);
-        ctx.habitat?.setTarget(this.activeSpot.position, 1.15);
-        ctx.navigator.lookAt(this.activeSpot.position.x * 0.8, this.activeSpot.position.y * 0.4);
+        ctx.habitat?.setTarget(this.activeSpot.useStance.position, 1.15);
+        ctx.navigator.lookAt(this.activeSpot.useStance.yaw, 0.05);
+    }
+
+    isDockedAtProp(): boolean {
+        return this.arrived;
     }
 
     update(ctx: RoutineContext): ActivityChoreography {
         if (!this.arrived) {
             this.travelElapsed += ctx.dtSec;
-            if (ctx.isAtTarget(0.14) || this.travelElapsed > 2.4) {
+            if (ctx.isAtTarget(0.28) || this.travelElapsed > 2.4) {
                 this.arrived = true;
             } else {
-                // Eagerly bopping toward the jam spot
                 return {
                     bounceY: 0,
                     roll: Math.sin(ctx.phase * 4.0) * 0.07,

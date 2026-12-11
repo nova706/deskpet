@@ -1,25 +1,26 @@
 import { ChargerProp } from "../../props/ChargerProp";
+import { HoloTerminalProp } from "../../props/HoloTerminalProp";
+import { CoreActivity } from "../contracts/Activity";
 import type {
     AtmosphereLightSource,
+    FloorLightShaft,
     HabitatProp,
     PropRenderContext,
 } from "../contracts/HabitatProp";
-import { projectEnclosurePoint } from "./HabitatLayout";
+import { isoToScreen } from "./IsoProjection";
 
 export class HabitatPropPainter {
     private timeSec = 0;
     private readonly sortedProps: HabitatProp[];
 
     constructor(props: readonly HabitatProp[] = []) {
-        // Static back-to-front painter sort so far props draw before nearer props
-        this.sortedProps = [...props].sort((a, b) => a.z - b.z);
+        this.sortedProps = [...props].sort((a, b) => a.getDepth() - b.getDepth());
     }
 
     update(dtSec: number): void {
         this.timeSec += dtSec;
     }
 
-    /** Collects active floor/wall bounce light sources from visible props */
     collectLightSources(renderCtx: PropRenderContext): AtmosphereLightSource[] {
         const lights: AtmosphereLightSource[] = [];
         for (const prop of this.sortedProps) {
@@ -33,61 +34,65 @@ export class HabitatPropPainter {
         return lights;
     }
 
-    drawBackdropProps(ctx: CanvasRenderingContext2D, renderCtx: PropRenderContext): void {
+    collectFloorLightShafts(renderCtx: PropRenderContext): FloorLightShaft[] {
+        const shafts: FloorLightShaft[] = [];
         for (const prop of this.sortedProps) {
-            this.renderProp(ctx, prop, renderCtx, false);
+            if (!prop.getFloorLightShafts) continue;
+            const propShafts = prop.getFloorLightShafts(this.timeSec, renderCtx);
+            if (propShafts) {
+                shafts.push(...propShafts);
+            }
+        }
+        return shafts;
+    }
+
+    /** Renders all props whose isometric depth is behind or equal to `petDepth` */
+    drawBehindPet(ctx: CanvasRenderingContext2D, renderCtx: PropRenderContext, petDepth: number): void {
+        for (const prop of this.sortedProps) {
+            if (prop.getDepth() <= petDepth) {
+                this.renderProp(ctx, prop, renderCtx, false);
+            }
         }
     }
 
+    /** Renders all props whose isometric depth is closer to the viewer than `petDepth` */
+    drawInFrontOfPet(ctx: CanvasRenderingContext2D, renderCtx: PropRenderContext, petDepth: number): void {
+        for (const prop of this.sortedProps) {
+            if (prop.getDepth() > petDepth) {
+                this.renderProp(ctx, prop, renderCtx, false);
+            }
+        }
+    }
+
+    /**
+     * Renders foreground prop overlays ONLY once the pet has physically docked into the prop
+     * (except always-foreground translucent HUD screens like HoloTerminalProp).
+     */
     drawActiveOverlays(ctx: CanvasRenderingContext2D, renderCtx: PropRenderContext): void {
+        const isDocked = Boolean(renderCtx.isPropDocked) && renderCtx.activity !== CoreActivity.INVESTIGATING;
+
         for (const prop of this.sortedProps) {
             if (!prop.drawActiveOverlay) continue;
-            const isFocused = renderCtx.activeProp === prop;
-            if (!isFocused && !(prop instanceof ChargerProp && renderCtx.isCharging)) continue;
+            const isActivelyDocked = renderCtx.activeProp === prop && isDocked;
+            const isActivelyCharging = prop instanceof ChargerProp && renderCtx.isCharging;
+            const alwaysForeground = prop instanceof HoloTerminalProp;
+            if (!isActivelyDocked && !isActivelyCharging && !alwaysForeground) continue;
+
             this.renderProp(ctx, prop, renderCtx, true);
         }
     }
 
     /**
-     * Checks if a normalized screen tap [-1..1] hits any prop's actual visual silhouette.
-     * Iterates front-to-back (highest Z first) so foreground props take priority over the wide back window.
+     * Checks if a screen pixel coordinate hits any prop, testing front-to-back.
      */
-    hitTest(
-        normX: number,
-        normY: number,
-        width: number,
-        height: number,
-        cameraX: number,
-        paddingPx = 10,
-    ): HabitatProp | null {
-        const tapPxX = (normX * 0.5 + 0.5) * width;
-        const tapPxY = (normY * 0.5 + 0.5) * height;
-
+    hitTest(screenX: number, screenY: number, renderCtx: PropRenderContext): HabitatProp | null {
         for (let i = this.sortedProps.length - 1; i >= 0; i--) {
-            const prop = this.sortedProps.at(i);
-            if (!prop) continue;
-
-            const proj = projectEnclosurePoint(
-                { x: prop.x, y: prop.y, z: prop.z },
-                width,
-                height,
-                cameraX,
-            );
-            const effectiveScale = proj.depthScale * (prop.scale ?? 1);
-            const scaledW = prop.bounds.w * effectiveScale;
-            const scaledH = prop.bounds.h * effectiveScale;
-
-            const left = proj.x - scaledW * prop.bounds.anchorX - paddingPx;
-            const right = left + scaledW + paddingPx * 2;
-            const top = proj.y - scaledH * prop.bounds.anchorY - paddingPx;
-            const bottom = top + scaledH + paddingPx * 2;
-
-            if (tapPxX >= left && tapPxX <= right && tapPxY >= top && tapPxY <= bottom) {
+            const prop = this.sortedProps[i];
+            if (prop.hitTestScreen(screenX, screenY, renderCtx)) {
                 prop.onTap?.();
                 return prop;
             }
         }
-
         return null;
     }
 
@@ -97,16 +102,18 @@ export class HabitatPropPainter {
         renderCtx: PropRenderContext,
         overlayOnly: boolean,
     ): void {
-        const proj = projectEnclosurePoint(
-            { x: prop.x, y: prop.y, z: prop.z },
+        const proj = isoToScreen(
+            prop.getWorldPosition(),
             renderCtx.width,
             renderCtx.height,
             renderCtx.cameraX,
+            renderCtx.cameraY,
+            renderCtx.zoom,
         );
         if (proj.x < -380 || proj.x > renderCtx.width + 380) return;
 
         const isFocused = renderCtx.activeProp === prop;
-        const effectiveScale = proj.depthScale * (prop.scale ?? 1);
+        const effectiveScale = renderCtx.zoom * prop.scale;
 
         ctx.save();
         ctx.translate(proj.x, proj.y);

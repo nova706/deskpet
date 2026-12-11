@@ -17,10 +17,12 @@ export enum Trigger {
 
 export interface TriggerPayload {
     readonly cameraX?: number;
+    readonly cameraY?: number;
+    readonly zoom?: number;
     dirX?: number;
     dirY?: number;
-    dirZ?: number; // +1 = front glass crash, -1 = back wall crash
-    x?: number;    // Normalized [-1..1] screen X
-    y?: number;    // Normalized [-1..1] screen Y
+    dirZ?: number;
+    x?: number;    // Screen pixel X (or normalized [-1..1] for legacy spots)
+    y?: number;    // Screen pixel Y
     intensity?: number;
 }

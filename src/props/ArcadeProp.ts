@@ -1,122 +1,32 @@
-import type { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityChoreographer";
 import {
-    AtmosphereLightSource,
+    BaseHabitatProp,
     PROP_PALETTE,
-    type HabitatProp,
+    type AtmosphereLightSource,
+    type IsoPlacement,
     type PropInteractionView,
     type PropRenderContext,
 } from "../core/contracts/HabitatProp";
-import { drawSvgLayers, getCompiledPath, type SvgPathLayer } from "../core/habitat/SvgPathRenderer";
+import { drawIsoBox, drawIsoDiamond } from "../core/habitat/IsoCanvasHelper";
+import { ISO_STAGE } from "../core/habitat/IsoProjection";
+import type { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityChoreographer";
 
-const ARCADE_VIEWBOX = { w: 152, h: 200 } as const;
-
-const ARCADE_BASE_LAYERS: readonly SvgPathLayer[] = [
-    // 1. Base kickplate extending deep from right wall (x=140) into room (x=28)
-    {
-        d: "M 28 166 L 76 192 H 140 V 184 H 76 L 28 158 Z",
-        fill: "#090e18",
-    },
-    // 2. Left-facing lower front panel (coin door)
-    {
-        d: "M 28 102 L 76 122 V 186 L 28 160 Z",
-        fill: "#111a2e",
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 1.6,
-    },
-    // Recessed coin door & glowing return slots
-    {
-        d: "M 40 118 L 62 128 V 164 L 40 152 Z",
-        fill: "#090e18",
-        stroke: "#263754",
-        strokeWidth: 1.2,
-    },
-    {
-        d: "M 45 129 L 49 131 V 137 L 45 135 Z M 52 132 L 56 134 V 140 L 52 138 Z",
-        fill: PROP_PALETTE.AMBER,
-    },
-    // 3. Protruding control deck (jutting further LEFT into the room)
-    {
-        d: "M 30 78 L 78 96 L 60 110 L 10 90 Z",
-        fill: PROP_PALETTE.BODY_LIGHT,
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 1.5,
-    },
-    {
-        d: "M 10 90 L 60 110 V 121 L 10 101 Z",
-        fill: PROP_PALETTE.BODY_DARK,
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 1.5,
-    },
-    // 4. Recessed CRT monitor bezel housing (deeper profile)
-    {
-        d: "M 40 30 L 88 39 L 78 96 L 30 78 Z",
-        fill: "#0b111e",
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 1.5,
-    },
-    // 5. Overhead marquee box + illuminated graphic insert
-    {
-        d: "M 32 8 L 90 13 L 88 39 L 39 31 Z",
-        fill: PROP_PALETTE.BODY_DARK,
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 1.6,
-    },
-    {
-        d: "M 36 12 L 85 16.5 L 83.5 35 L 41 28 Z",
-        fill: PROP_PALETTE.PINK,
-    },
-    {
-        d: "M 45 18 L 72 20.5 V 23.5 L 45 21 Z M 48 24 L 68 26 V 28.5 L 48 26.5 Z",
-        fill: "#090e18",
-    },
-    // 6. Deep viewer-facing side wall of cabinet (extending right to x=140 against the right wall)
-    {
-        d: "M 90 13 H 140 V 186 H 76 V 122 L 60 121 V 110 L 78 96 L 88 39 Z",
-        fill: PROP_PALETTE.BODY_MID,
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 1.8,
-    },
-    // Side-panel speaker vents & geometric cyber stripe decal
-    {
-        d: "M 102 28 H 128 V 31 H 102 Z M 102 36 H 128 V 39 H 102 Z M 102 44 H 128 V 47 H 102 Z",
-        fill: "#0b111e",
-    },
-    {
-        d: "M 96 64 L 132 54 V 96 L 84 114 Z",
-        fill: "rgba(56, 189, 248, 0.14)",
-    },
-    // 7. Joystick dust washer & arcade buttons on control deck
-    {
-        d: "M 22 88 A 5.5 2.6 0 1 0 33 88 A 5.5 2.6 0 1 0 22 88 Z",
-        fill: "#090e18",
-    },
-    {
-        d: "M 41 94 A 3.4 1.7 0 1 0 47.8 94 A 3.4 1.7 0 1 0 41 94 Z",
-        fill: PROP_PALETTE.CYAN,
-    },
-    {
-        d: "M 51 98 A 3.4 1.7 0 1 0 57.8 98 A 3.4 1.7 0 1 0 51 98 Z",
-        fill: PROP_PALETTE.MINT,
-    },
-];
-
-const CRT_CLIP_PATH = "M 44 35 L 82 43 L 74 90 L 36 75 Z";
-const TMOLDING_PATH = "M 89 14 L 87 39 L 77 96 L 60 110 V 121 L 76 122 V 185";
-
-export class ArcadeProp implements HabitatProp {
+export class ArcadeProp extends BaseHabitatProp<ActivityChoreography> {
+    public readonly footprint = { spanX: 1.05, spanY: 1.0, heightZ: 2.35 };
     private particleTimer = 1.4;
-    public readonly bounds = { w: 144, h: 190, anchorX: 0.5, anchorY: 1.0 };
-    public readonly interactionOffset = { dx: -0.25, dy: -0.58, dz: -.2 };
     private tapFlash = 0;
 
-    constructor(
-        public readonly x: number,
-        public readonly y: number,
-        public readonly z: number,
-        public readonly scale = 1,
-    ) { }
+    constructor(placement: IsoPlacement) {
+        super({
+            inspectOffset: { dgx: 1.35, dgy: 0.05, dgz: 0.65 },
+            useOffset: { dgx: 1.05, dgy: 0.05, dgz: 0.68 },
+            useYaw: -1.02,
+            ...placement,
+        });
+    }
 
-    onTap(): void { this.tapFlash = 1; }
+    onTap(): void {
+        this.tapFlash = 1;
+    }
 
     enterInteraction(): void {
         this.particleTimer = 1.4;
@@ -143,11 +53,11 @@ export class ArcadeProp implements HabitatProp {
 
     getLightSource(_timeSec: number, isFocused: boolean): AtmosphereLightSource {
         return {
-            x: this.x - 0.15,
-            y: 1.0,
-            z: this.z,
+            gx: this.gx + 0.55,
+            gy: this.gy,
+            gz: this.gz,
             color: isFocused ? PROP_PALETTE.PINK : PROP_PALETTE.CYAN,
-            radius: 75,
+            radius: 85,
             intensity: isFocused ? 0.95 : 0.45 + this.tapFlash * 0.5,
         };
     }
@@ -158,91 +68,255 @@ export class ArcadeProp implements HabitatProp {
         isFocused: boolean,
         _renderCtx: PropRenderContext,
     ): void {
-        const targetW = 144;
-        const targetH = 190;
         this.tapFlash = Math.max(0, this.tapFlash - 0.05);
+        const hw = ISO_STAGE.TILE_HALF_W;
+        const hh = ISO_STAGE.TILE_HALF_H;
+        const zPx = hh * 2;
 
-        const scaleX = targetW / ARCADE_VIEWBOX.w;
-        const scaleY = targetH / ARCADE_VIEWBOX.h;
+        const highlight = isFocused || this.tapFlash > 0.15;
+        const neon = highlight ? PROP_PALETTE.PINK : PROP_PALETTE.CYAN;
 
-        // 1. Grounded perspective floor shadow matching the cabinet's base footprint
+        // 1. Isometric floor shadow matching cabinet footprint
         ctx.save();
-        ctx.translate(-targetW * 0.5, -targetH);
-        ctx.scale(scaleX, scaleY);
-        ctx.fillStyle = "rgba(0, 0, 0, 0.52)";
+        ctx.translate(4, 4);
+        drawIsoDiamond(ctx, 1.15, 1.08, "rgba(0, 0, 0, 0.48)");
+        ctx.restore();
+
+        // 2. Lower Cabinet Body (z: 0 -> 1.05, facing +gx down-right)
+        drawIsoBox(ctx, 0.92, 0.92, 1.05, {
+            top: PROP_PALETTE.BODY_LIGHT,
+            left: PROP_PALETTE.BODY_MID,
+            right: "#111a2e",
+            stroke: PROP_PALETTE.STROKE,
+            strokeWidth: 1.5,
+        });
+
+        // Coin door recess & glowing slots on the +gx front-right face
+        this.drawFrontRightPanel(ctx, 0.46, 0.22, 0.52, 0.72, "#090e18", "#263754");
+        this.drawFrontRightPanel(ctx, 0.46, 0.42, 0.08, 0.12, PROP_PALETTE.AMBER);
+        this.drawFrontRightPanel(ctx, 0.46, 0.60, 0.08, 0.12, PROP_PALETTE.AMBER);
+
+        // 3. Protruding Control Deck (z: 1.02 -> 1.18, jutting forward along +gx)
+        ctx.save();
+        ctx.translate(0.14 * hw, 0.14 * hh - 1.02 * zPx);
+        drawIsoBox(ctx, 1.16, 0.96, 0.16, {
+            top: PROP_PALETTE.BODY_LIGHT,
+            left: PROP_PALETTE.BODY_MID,
+            right: PROP_PALETTE.BODY_DARK,
+            stroke: PROP_PALETTE.STROKE,
+            strokeWidth: 1.5,
+        });
+
+        // Flush arcade buttons on the front-right edge of the control deck
+        const btn1 = { x: (0.44 - -0.22) * hw, y: (0.44 + -0.22) * hh - 0.16 * zPx };
+        const btn2 = { x: (0.50 - -0.05) * hw, y: (0.50 + -0.05) * hh - 0.16 * zPx };
+
+        ctx.fillStyle = PROP_PALETTE.CYAN;
         ctx.beginPath();
-        ctx.moveTo(14, 166);
-        ctx.lineTo(74, 198);
-        ctx.lineTo(144, 198);
-        ctx.lineTo(144, 184);
-        ctx.lineTo(36, 156);
+        ctx.ellipse(btn1.x, btn1.y, 4, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = PROP_PALETTE.MINT;
+        ctx.beginPath();
+        ctx.ellipse(btn2.x, btn2.y, 4, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // 4. Upper Monitor Housing (z: 1.18 -> 1.98)
+        ctx.save();
+        ctx.translate(-0.04 * hw, -0.04 * hh - 1.18 * zPx);
+        drawIsoBox(ctx, 0.82, 0.92, 0.80, {
+            top: PROP_PALETTE.BODY_LIGHT,
+            left: PROP_PALETTE.BODY_MID,
+            right: "#0b111e",
+            stroke: PROP_PALETTE.STROKE,
+            strokeWidth: 1.5,
+        });
+        ctx.restore();
+
+        // 5. Animated Isometric CRT Screen on +gx front-right face (z: 1.26 -> 1.88)
+        const scrTL = { x: (0.38 - -0.34) * hw, y: (0.38 + -0.34) * hh - 1.88 * zPx };
+        const scrTR = { x: (0.38 - 0.34) * hw, y: (0.38 + 0.34) * hh - 1.88 * zPx };
+        const scrBR = { x: (0.38 - 0.34) * hw, y: (0.38 + 0.34) * hh - 1.26 * zPx };
+        const scrBL = { x: (0.38 - -0.34) * hw, y: (0.38 + -0.34) * hh - 1.26 * zPx };
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(scrTL.x, scrTL.y);
+        ctx.lineTo(scrTR.x, scrTR.y);
+        ctx.lineTo(scrBR.x, scrBR.y);
+        ctx.lineTo(scrBL.x, scrBL.y);
+        ctx.closePath();
+        ctx.fillStyle = this.tapFlash > 0.05 ? "#132c57" : "#081730";
+        ctx.fill();
+        ctx.strokeStyle = neon;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.clip();
+
+        const scrPt = (u: number, v: number) => ({
+            x: scrTL.x + (scrTR.x - scrTL.x) * u,
+            y: scrTL.y + (scrTR.y - scrTL.y) * u + (scrBL.y - scrTL.y) * v,
+        });
+
+        const drawIsoSprite = (u: number, v: number, du: number, dv: number, color: string) => {
+            const p0 = scrPt(u - du * 0.5, v - dv * 0.5);
+            const p1 = scrPt(u + du * 0.5, v - dv * 0.5);
+            const p2 = scrPt(u + du * 0.5, v + dv * 0.5);
+            const p3 = scrPt(u - du * 0.5, v + dv * 0.5);
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.lineTo(p3.x, p3.y);
+            ctx.closePath();
+            ctx.fill();
+        };
+
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.09)";
+        ctx.lineWidth = 1;
+        for (let row = 0.15; row < 1; row += 0.16) {
+            const l = scrPt(0, row);
+            const r = scrPt(1, row);
+            ctx.beginPath();
+            ctx.moveTo(l.x, l.y);
+            ctx.lineTo(r.x, r.y);
+            ctx.stroke();
+        }
+
+        const shipU = 0.5 + Math.sin(timeSec * 3.4) * 0.28;
+        const invU = 0.5 + Math.cos(timeSec * 2.1) * 0.28;
+        const laserV = 0.72 - ((timeSec * 2.6) % 1) * 0.48;
+
+        drawIsoSprite(invU, 0.24, 0.18, 0.09, PROP_PALETTE.PINK);
+        drawIsoSprite(invU - 0.11, 0.27, 0.05, 0.05, PROP_PALETTE.PINK);
+        drawIsoSprite(invU + 0.11, 0.27, 0.05, 0.05, PROP_PALETTE.PINK);
+
+        drawIsoSprite(shipU, 0.82, 0.18, 0.08, PROP_PALETTE.CYAN);
+        drawIsoSprite(shipU, 0.75, 0.07, 0.06, PROP_PALETTE.CYAN);
+
+        drawIsoSprite(shipU, laserV, 0.04, 0.10, PROP_PALETTE.MINT);
+
+        const g0 = scrPt(0.08, 0);
+        const g1 = scrPt(0.32, 0);
+        const g2 = scrPt(0.16, 1);
+        const g3 = scrPt(0.0, 1);
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.06 + this.tapFlash * 0.12})`;
+        ctx.beginPath();
+        ctx.moveTo(g0.x, g0.y);
+        ctx.lineTo(g1.x, g1.y);
+        ctx.lineTo(g2.x, g2.y);
+        ctx.lineTo(g3.x, g3.y);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
 
-        // 2. Render declarative SVG path layers
-        drawSvgLayers(
-            ctx,
-            ARCADE_BASE_LAYERS,
-            ARCADE_VIEWBOX.w,
-            ARCADE_VIEWBOX.h,
-            targetW,
-            targetH,
-            0.5,
-            1.0,
-        );
+        // 6. Joystick drawn AFTER monitor housing so it never gets occluded
+        const stickBase = {
+            x: (0.60 - 0.22) * hw,
+            y: (0.60 + 0.22) * hh - 1.18 * zPx,
+        };
+        const stickTilt = highlight ? Math.sin(timeSec * 9) * 3 : 0;
 
-        // 3. Dynamic animations inside the exact same SVG viewBox space
-        ctx.save();
-        ctx.translate(-targetW * 0.5, -targetH);
-        ctx.scale(scaleX, scaleY);
+        ctx.fillStyle = "#090e18";
+        ctx.beginPath();
+        ctx.ellipse(stickBase.x, stickBase.y, 5, 2.5, 0, 0, Math.PI * 2);
+        ctx.fill();
 
-        // Animated CRT mini-game + scanlines
-        ctx.save();
-        ctx.clip(getCompiledPath(CRT_CLIP_PATH));
-        ctx.fillStyle = this.tapFlash > 0.05 ? "#132c57" : "#081730";
-        ctx.fillRect(35, 34, 48, 57);
-
-        const shipX = 56 + Math.sin(timeSec * 3.4) * 9;
-        const invX = 58 + Math.cos(timeSec * 2.1) * 9;
-        const laserY = 74 - ((timeSec * 2.8) % 1) * 28;
-
-        ctx.fillStyle = PROP_PALETTE.PINK;
-        ctx.fillRect(invX - 3, 44, 6, 4);
-        ctx.fillStyle = PROP_PALETTE.CYAN;
-        ctx.fillRect(shipX - 3, 75, 6, 3);
-        ctx.fillStyle = PROP_PALETTE.MINT;
-        ctx.fillRect(shipX - 1, laserY, 2, 4);
-
-        // Glass glare diagonal
-        ctx.fillStyle = `rgba(255, 255, 255, ${0.08 + this.tapFlash * 0.14})`;
-        ctx.fill(getCompiledPath("M 42 35 L 58 38 L 49 82 L 36 75 Z"));
-        ctx.restore();
-
-        // Glowing neon T-molding trim
-        const highlight = isFocused || this.tapFlash > 0.15;
-        const neon = highlight ? PROP_PALETTE.PINK : PROP_PALETTE.CYAN;
-        ctx.save();
-        ctx.strokeStyle = neon;
-        ctx.lineWidth = 2.2 + this.tapFlash * 1.2;
-        ctx.shadowColor = neon;
-        ctx.shadowBlur = isFocused ? 10 : 4 + this.tapFlash * 8;
-        ctx.stroke(getCompiledPath(TMOLDING_PATH));
-        ctx.restore();
-
-        // Animated ball-top joystick
-        const stickTilt = isFocused || this.tapFlash > 0.05 ? Math.sin(timeSec * 9) * 3.5 : 0;
         ctx.strokeStyle = "#cbd5e1";
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(27.5, 88);
-        ctx.lineTo(25.5 + stickTilt, 77);
+        ctx.moveTo(stickBase.x, stickBase.y);
+        ctx.lineTo(stickBase.x + stickTilt, stickBase.y - 11);
         ctx.stroke();
 
         ctx.fillStyle = PROP_PALETTE.PINK;
         ctx.beginPath();
-        ctx.arc(25.5 + stickTilt, 76, 3.8, 0, Math.PI * 2);
+        ctx.arc(stickBase.x + stickTilt, stickBase.y - 12, 3.8, 0, Math.PI * 2);
         ctx.fill();
+
+        // 7. Overhead Marquee Header Box (z: 1.98 -> 2.30)
+        ctx.save();
+        ctx.translate(0.02 * hw, 0.02 * hh - 1.98 * zPx);
+        drawIsoBox(ctx, 0.94, 0.94, 0.32, {
+            top: PROP_PALETTE.BODY_LIGHT,
+            left: PROP_PALETTE.BODY_MID,
+            right: PROP_PALETTE.BODY_DARK,
+            stroke: PROP_PALETTE.STROKE,
+            strokeWidth: 1.5,
+        });
+        ctx.restore();
+
+        this.drawFrontRightPanel(ctx, 0.50, 2.03, 0.72, 0.22, PROP_PALETTE.PINK);
+
+        // 8. Glowing Neon T-Molding Edge
+        ctx.save();
+        ctx.strokeStyle = neon;
+        ctx.lineWidth = 2 + this.tapFlash;
+        ctx.shadowColor = neon;
+        ctx.shadowBlur = isFocused ? 10 : 4 + this.tapFlash * 6;
+
+        const edgeX = 0.46;
+        const edgeY = 0.46;
+        const pt = (gx: number, gy: number, gz: number) => ({
+            x: (gx - gy) * hw,
+            y: (gx + gy) * hh - gz * zPx,
+        });
+
+        const pTop = pt(edgeX + 0.03, edgeY, 2.30);
+        const pMid1 = pt(edgeX - 0.06, edgeY, 1.98);
+        const pMid2 = pt(edgeX - 0.06, edgeY, 1.18);
+        const pDeck = pt(edgeX + 0.26, edgeY, 1.18);
+        const pDeckBot = pt(edgeX + 0.26, edgeY, 1.02);
+        const pCorner = pt(edgeX, edgeY, 1.02);
+        const pBot = pt(edgeX, edgeY, 0);
+
+        ctx.beginPath();
+        ctx.moveTo(pTop.x, pTop.y);
+        ctx.lineTo(pMid1.x, pMid1.y);
+        ctx.lineTo(pMid2.x, pMid2.y);
+        ctx.lineTo(pDeck.x, pDeck.y);
+        ctx.lineTo(pDeckBot.x, pDeckBot.y);
+        ctx.lineTo(pCorner.x, pCorner.y);
+        ctx.lineTo(pBot.x, pBot.y);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    private drawFrontRightPanel(
+        ctx: CanvasRenderingContext2D,
+        gx: number,
+        gzBottom: number,
+        spanY: number,
+        heightZ: number,
+        fill: string,
+        stroke?: string,
+    ): void {
+        const hw = ISO_STAGE.TILE_HALF_W;
+        const hh = ISO_STAGE.TILE_HALF_H;
+        const zPx = hh * 2;
+        const hy = spanY * 0.5;
+        const p1 = { x: (gx - -hy) * hw, y: (gx + -hy) * hh - (gzBottom + heightZ) * zPx };
+        const p2 = { x: (gx - hy) * hw, y: (gx + hy) * hh - (gzBottom + heightZ) * zPx };
+        const p3 = { x: (gx - hy) * hw, y: (gx + hy) * hh - gzBottom * zPx };
+        const p4 = { x: (gx - -hy) * hw, y: (gx + -hy) * hh - gzBottom * zPx };
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.lineTo(p3.x, p3.y);
+        ctx.lineTo(p4.x, p4.y);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+
+        if (stroke) {
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+        }
 
         ctx.restore();
     }

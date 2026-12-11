@@ -22,8 +22,6 @@ registerSW({
     immediate: true,
     onRegisteredSW(_swUrl, registration) {
         if (!registration) return;
-
-        // Check for a new GitHub deploy whenever the PWA is opened/resumed from background
         document.addEventListener("visibilitychange", () => {
             if (document.visibilityState === "visible") {
                 void registration.update();
@@ -36,12 +34,13 @@ const canvas = document.querySelector<HTMLCanvasElement>("#screen")!;
 const ctx = canvas.getContext("2d");
 if (!ctx) throw new Error("Canvas 2D context unavailable");
 
-interface CanvasScale {
-    scaleX: number;
-    scaleY: number;
+interface CanvasTransform {
+    scale: number;
+    offsetX: number;
+    offsetY: number;
 }
 
-function syncCanvasResolution(): CanvasScale {
+function syncCanvasResolution(): CanvasTransform {
     const dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
     const cssW = rect.width > 0 ? rect.width : DISPLAY_WIDTH;
@@ -52,10 +51,13 @@ function syncCanvasResolution(): CanvasScale {
         canvas.width = targetW;
         canvas.height = targetH;
     }
-    return {
-        scaleX: targetW / DISPLAY_WIDTH,
-        scaleY: targetH / DISPLAY_HEIGHT,
-    };
+
+    // Lock strict 368x448 ESP32 portrait aspect ratio without stretching
+    const scale = Math.min(targetW / DISPLAY_WIDTH, targetH / DISPLAY_HEIGHT);
+    const offsetX = (targetW - DISPLAY_WIDTH * scale) * 0.5;
+    const offsetY = (targetH - DISPLAY_HEIGHT * scale) * 0.5;
+
+    return { scale, offsetX, offsetY };
 }
 
 window.addEventListener("resize", syncCanvasResolution);
@@ -83,7 +85,7 @@ if (isDevMode) {
     const browserHal = new BrowserHal();
     browserHal.bindCanvasAndKeys(canvas, pwrBtn, bootBtn);
     activeHal = browserHal;
-    lab = new DevLabPanel(labRoot, browserHal, engine);
+    lab = new DevLabPanel(labRoot, browserHal, engine, renderer);
 } else {
     document.body.classList.add("phone-mode");
 
@@ -106,7 +108,7 @@ if (isDevMode) {
     const wakeLock = new WakeLockManager();
     wakeLock.bindVisibilityReacquire();
 
-    const wake = async (enableMic: boolean) => {
+    const wake = async (enableMic: boolean): Promise<void> => {
         await mobileHal.requestPermissions({ enableMic });
         await wakeLock.enable();
         overlay.remove();
@@ -131,9 +133,17 @@ function frame(wall: number): void {
     const scaledDtMs = realDtMs * timeScale;
     const snapshot = engine.tick(scaledDtMs, activeHal);
 
-    const { scaleX, scaleY } = syncCanvasResolution();
+    const { scale, offsetX, offsetY } = syncCanvasResolution();
     ctx!.save();
-    ctx!.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+    ctx!.fillStyle = "#050811";
+    ctx!.fillRect(0, 0, canvas.width, canvas.height);
+    ctx!.setTransform(scale, 0, 0, scale, offsetX, offsetY);
+
+    // Clip strictly to the 368x448 ESP32 display bounds
+    ctx!.beginPath();
+    ctx!.rect(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+    ctx!.clip();
+
     renderer.update(scaledDtMs / 1000, snapshot, engine.getHabitatController());
     renderer.render(ctx!, DISPLAY_WIDTH, DISPLAY_HEIGHT, snapshot);
     ctx!.restore();

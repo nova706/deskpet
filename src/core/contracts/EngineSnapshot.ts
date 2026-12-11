@@ -5,15 +5,15 @@ import type { StatKey } from "./PersonalityTuning";
 import type { Trigger, TriggerPayload } from "./Trigger";
 
 export interface HabitatSnapshot {
-    readonly x: number;
-    readonly y: number;
-    readonly z: number;
-    readonly vx: number;
-    readonly vy: number;
-    readonly vz: number;
+    readonly gx: number;
+    readonly gy: number;
+    readonly gz: number;
+    readonly vgx: number;
+    readonly vgy: number;
+    readonly vgz: number;
     readonly cameraX: number;
-    readonly depthScale: number;
-    readonly depthFog: number;
+    readonly cameraY: number;
+    readonly zoom: number;
     readonly squashX: number;
     readonly squashY: number;
     readonly isBracing: boolean;
