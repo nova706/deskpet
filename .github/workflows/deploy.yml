@@ -3,6 +3,7 @@ name: Build and Push Docker Image
 on:
   push:
     branches: ["main"]
+  workflow_dispatch:
 
 env:
   REGISTRY: ghcr.io
@@ -34,6 +35,7 @@ jobs:
           tags: |
             type=raw,value=latest
             type=sha
+            type=ref,event=branch
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
