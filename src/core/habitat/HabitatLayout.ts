@@ -22,13 +22,13 @@ export const HABITAT_STAGE = {
     /** Room half-width in normalized world units (1.0 = half viewport at z=1) */
     ROOM_HALF_WIDTH: 2.6,
     /** Horizontal & vertical margin factor inside the front glass [0..1] */
-    VIEWPORT_FILL: 0.88,
+    VIEWPORT_FILL: 0.90,
     /** Projected size ratio of back wall (z=0) relative to front glass (z=1) */
-    BACK_WALL_SPREAD: 0.54,
+    BACK_WALL_SPREAD: 0.7,
     /** Pet scale multiplier at the back wall (z=0) */
-    MIN_DEPTH_SCALE: 0.36,
+    MIN_DEPTH_SCALE: 0.4,
     /** Base pet radius fraction of min(width, height) at front glass (z=1) — sized so pet fits inside props */
-    ORB_BASE_RADIUS_RATIO: 0.155,
+    ORB_BASE_RADIUS_RATIO: 0.15,
 } as const;
 
 export const ROOM_HALF_WIDTH = HABITAT_STAGE.ROOM_HALF_WIDTH;
@@ -154,11 +154,18 @@ export class HabitatLayout {
         private readonly props: readonly HabitatProp[] = [],
         rawOpenSpots: readonly OpenSpot[] = [],
     ) {
-        this.propSpots = props.map((prop, i) => ({
-            key: `prop:${i}`,
-            position: { x: prop.x, y: prop.y, z: prop.z },
-            prop,
-        }));
+        this.propSpots = props.map((prop, i) => {
+            const s = prop.scale ?? 1;
+            return {
+                key: `prop:${i}`,
+                position: {
+                    x: prop.x + (prop.interactionOffset?.dx ?? 0) * s,
+                    y: prop.y + (prop.interactionOffset?.dy ?? 0) * s,
+                    z: prop.z + (prop.interactionOffset?.dz ?? 0) * s,
+                },
+                prop,
+            };
+        });
         this.openSpots = rawOpenSpots.map((spot, i) => ({
             key: `spot:${i}`,
             position: spot.position,

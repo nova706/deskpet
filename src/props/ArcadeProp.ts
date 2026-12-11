@@ -8,114 +8,112 @@ import {
 } from "../core/contracts/HabitatProp";
 import { drawSvgLayers, getCompiledPath, type SvgPathLayer } from "../core/habitat/SvgPathRenderer";
 
-const ARCADE_VIEWBOX = { w: 120, h: 200 } as const;
+const ARCADE_VIEWBOX = { w: 152, h: 200 } as const;
 
 const ARCADE_BASE_LAYERS: readonly SvgPathLayer[] = [
-    // 1. Base kickplate: left-facing front edge slopes DOWN-AND-RIGHT ((36,166)->(72,192)) along the floor grid;
-    //    side edge runs horizontally ((72,192)->(106,192)) to the right wall
+    // 1. Base kickplate extending deep from right wall (x=140) into room (x=28)
     {
-        d: "M 36 166 L 72 192 H 106 V 184 H 72 L 36 158 Z",
+        d: "M 28 166 L 76 192 H 140 V 184 H 76 L 28 158 Z",
         fill: "#090e18",
     },
-    // 2. Left-facing lower front panel (coin door) — angled along the down-right floor line, facing LEFT into room
+    // 2. Left-facing lower front panel (coin door)
     {
-        d: "M 36 102 L 72 120 V 186 L 36 160 Z",
+        d: "M 28 102 L 76 122 V 186 L 28 160 Z",
         fill: "#111a2e",
         stroke: PROP_PALETTE.STROKE,
         strokeWidth: 1.6,
     },
-    // Recessed coin door & glowing return slots (foreshortened on left-facing front)
+    // Recessed coin door & glowing return slots
     {
-        d: "M 46 118 L 62 126 V 162 L 46 152 Z",
+        d: "M 40 118 L 62 128 V 164 L 40 152 Z",
         fill: "#090e18",
         stroke: "#263754",
         strokeWidth: 1.2,
     },
     {
-        d: "M 50 129 L 53 130.5 V 136.5 L 50 135 Z M 55 131.5 L 58 133 V 139 L 55 137.5 Z",
+        d: "M 45 129 L 49 131 V 137 L 45 135 Z M 52 132 L 56 134 V 140 L 52 138 Z",
         fill: PROP_PALETTE.AMBER,
     },
-    // 3. Protruding control deck (jutting LEFT toward room center)
+    // 3. Protruding control deck (jutting further LEFT into the room)
     {
-        d: "M 38 78 L 74 94 L 58 108 L 20 90 Z",
+        d: "M 30 78 L 78 96 L 60 110 L 10 90 Z",
         fill: PROP_PALETTE.BODY_LIGHT,
         stroke: PROP_PALETTE.STROKE,
         strokeWidth: 1.5,
     },
     {
-        d: "M 20 90 L 58 108 V 119 L 20 101 Z",
+        d: "M 10 90 L 60 110 V 121 L 10 101 Z",
         fill: PROP_PALETTE.BODY_DARK,
         stroke: PROP_PALETTE.STROKE,
         strokeWidth: 1.5,
     },
-    // 4. Recessed CRT monitor bezel housing (facing LEFT into room)
+    // 4. Recessed CRT monitor bezel housing (deeper profile)
     {
-        d: "M 46 30 L 82 38 L 74 94 L 38 78 Z",
+        d: "M 40 30 L 88 39 L 78 96 L 30 78 Z",
         fill: "#0b111e",
         stroke: PROP_PALETTE.STROKE,
         strokeWidth: 1.5,
     },
-    // 5. Overhead marquee box + illuminated graphic insert (facing LEFT)
+    // 5. Overhead marquee box + illuminated graphic insert
     {
-        d: "M 40 8 L 84 12 L 82 38 L 45 31 Z",
+        d: "M 32 8 L 90 13 L 88 39 L 39 31 Z",
         fill: PROP_PALETTE.BODY_DARK,
         stroke: PROP_PALETTE.STROKE,
         strokeWidth: 1.6,
     },
     {
-        d: "M 43 12 L 80 15.5 L 78.5 34 L 47 28 Z",
+        d: "M 36 12 L 85 16.5 L 83.5 35 L 41 28 Z",
         fill: PROP_PALETTE.PINK,
     },
     {
-        d: "M 50 18 L 70 20 V 23 L 50 21 Z M 52 24 L 66 25.5 V 28 L 52 26.5 Z",
+        d: "M 45 18 L 72 20.5 V 23.5 L 45 21 Z M 48 24 L 68 26 V 28.5 L 48 26.5 Z",
         fill: "#090e18",
     },
-    // 6. Viewer-facing side wall of cabinet (extending right to x=106 against the right room wall)
+    // 6. Deep viewer-facing side wall of cabinet (extending right to x=140 against the right wall)
     {
-        d: "M 84 12 H 106 V 186 H 72 V 120 L 58 119 V 108 L 74 94 L 82 38 Z",
+        d: "M 90 13 H 140 V 186 H 76 V 122 L 60 121 V 110 L 78 96 L 88 39 Z",
         fill: PROP_PALETTE.BODY_MID,
         stroke: PROP_PALETTE.STROKE,
         strokeWidth: 1.8,
     },
-    // Side-panel speaker vents & geometric stripe decal
+    // Side-panel speaker vents & geometric cyber stripe decal
     {
-        d: "M 89 28 H 101 V 31 H 89 Z M 89 36 H 101 V 39 H 89 Z M 89 44 H 101 V 47 H 89 Z",
+        d: "M 102 28 H 128 V 31 H 102 Z M 102 36 H 128 V 39 H 102 Z M 102 44 H 128 V 47 H 102 Z",
         fill: "#0b111e",
     },
     {
-        d: "M 85 64 L 103 58 V 90 L 78 104 Z",
+        d: "M 96 64 L 132 54 V 96 L 84 114 Z",
         fill: "rgba(56, 189, 248, 0.14)",
     },
-    // 7. Joystick dust washer & arcade buttons on left-facing control deck
+    // 7. Joystick dust washer & arcade buttons on control deck
     {
-        d: "M 32 88 A 5 2.5 0 1 0 42 88 A 5 2.5 0 1 0 32 88 Z",
+        d: "M 22 88 A 5.5 2.6 0 1 0 33 88 A 5.5 2.6 0 1 0 22 88 Z",
         fill: "#090e18",
     },
     {
-        d: "M 47 93 A 3.2 1.6 0 1 0 53.4 93 A 3.2 1.6 0 1 0 47 93 Z",
+        d: "M 41 94 A 3.4 1.7 0 1 0 47.8 94 A 3.4 1.7 0 1 0 41 94 Z",
         fill: PROP_PALETTE.CYAN,
     },
     {
-        d: "M 56 97 A 3.2 1.6 0 1 0 62.4 97 A 3.2 1.6 0 1 0 56 97 Z",
+        d: "M 51 98 A 3.4 1.7 0 1 0 57.8 98 A 3.4 1.7 0 1 0 51 98 Z",
         fill: PROP_PALETTE.MINT,
     },
 ];
 
-// Clipped CRT screen region on the left-facing front
-const CRT_CLIP_PATH = "M 49 35 L 77 42 L 70 88 L 43 75 Z";
-
-// Neon T-molding silhouette edge along the front-right corner of the cabinet
-const TMOLDING_PATH = "M 83 13 L 81 38 L 73 94 L 58 108 V 119 L 72 120 V 185";
+const CRT_CLIP_PATH = "M 44 35 L 82 43 L 74 90 L 36 75 Z";
+const TMOLDING_PATH = "M 89 14 L 87 39 L 77 96 L 60 110 V 121 L 76 122 V 185";
 
 export class ArcadeProp implements HabitatProp {
     private particleTimer = 1.4;
-    public readonly bounds = { w: 114, h: 190, anchorX: 0.5, anchorY: 1.0 };
+    public readonly bounds = { w: 144, h: 190, anchorX: 0.5, anchorY: 1.0 };
+    public readonly interactionOffset = { dx: -0.25, dy: -0.58, dz: -.2 };
     private tapFlash = 0;
 
     constructor(
         public readonly x: number,
         public readonly y: number,
         public readonly z: number,
+        public readonly scale = 1,
     ) { }
 
     onTap(): void { this.tapFlash = 1; }
@@ -160,15 +158,27 @@ export class ArcadeProp implements HabitatProp {
         isFocused: boolean,
         _renderCtx: PropRenderContext,
     ): void {
-        const targetW = 114;
+        const targetW = 144;
         const targetH = 190;
         this.tapFlash = Math.max(0, this.tapFlash - 0.05);
 
-        // 1. Grounding floor shadow
-        ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+        const scaleX = targetW / ARCADE_VIEWBOX.w;
+        const scaleY = targetH / ARCADE_VIEWBOX.h;
+
+        // 1. Grounded perspective floor shadow matching the cabinet's base footprint
+        ctx.save();
+        ctx.translate(-targetW * 0.5, -targetH);
+        ctx.scale(scaleX, scaleY);
+        ctx.fillStyle = "rgba(0, 0, 0, 0.52)";
         ctx.beginPath();
-        ctx.ellipse(-2, -4, 56, 15, -0.22, 0, Math.PI * 2);
+        ctx.moveTo(14, 166);
+        ctx.lineTo(74, 198);
+        ctx.lineTo(144, 198);
+        ctx.lineTo(144, 184);
+        ctx.lineTo(36, 156);
+        ctx.closePath();
         ctx.fill();
+        ctx.restore();
 
         // 2. Render declarative SVG path layers
         drawSvgLayers(
@@ -183,36 +193,33 @@ export class ArcadeProp implements HabitatProp {
         );
 
         // 3. Dynamic animations inside the exact same SVG viewBox space
-        const scaleX = targetW / ARCADE_VIEWBOX.w;
-        const scaleY = targetH / ARCADE_VIEWBOX.h;
-
         ctx.save();
         ctx.translate(-targetW * 0.5, -targetH);
         ctx.scale(scaleX, scaleY);
 
-        // Animated CRT mini-game + scanlines (foreshortened on left-facing screen)
+        // Animated CRT mini-game + scanlines
         ctx.save();
         ctx.clip(getCompiledPath(CRT_CLIP_PATH));
         ctx.fillStyle = this.tapFlash > 0.05 ? "#132c57" : "#081730";
-        ctx.fillRect(42, 34, 36, 55);
+        ctx.fillRect(35, 34, 48, 57);
 
-        const shipX = 58 + Math.sin(timeSec * 3.4) * 7;
-        const invX = 60 + Math.cos(timeSec * 2.1) * 7;
+        const shipX = 56 + Math.sin(timeSec * 3.4) * 9;
+        const invX = 58 + Math.cos(timeSec * 2.1) * 9;
         const laserY = 74 - ((timeSec * 2.8) % 1) * 28;
 
         ctx.fillStyle = PROP_PALETTE.PINK;
-        ctx.fillRect(invX - 3, 44, 5, 4);
+        ctx.fillRect(invX - 3, 44, 6, 4);
         ctx.fillStyle = PROP_PALETTE.CYAN;
-        ctx.fillRect(shipX - 3, 75, 5, 3);
+        ctx.fillRect(shipX - 3, 75, 6, 3);
         ctx.fillStyle = PROP_PALETTE.MINT;
         ctx.fillRect(shipX - 1, laserY, 2, 4);
 
         // Glass glare diagonal
         ctx.fillStyle = `rgba(255, 255, 255, ${0.08 + this.tapFlash * 0.14})`;
-        ctx.fill(getCompiledPath("M 46 35 L 58 38 L 51 81 L 43 75 Z"));
+        ctx.fill(getCompiledPath("M 42 35 L 58 38 L 49 82 L 36 75 Z"));
         ctx.restore();
 
-        // Glowing neon T-molding trim (brightens on focus or tapFlash)
+        // Glowing neon T-molding trim
         const highlight = isFocused || this.tapFlash > 0.15;
         const neon = highlight ? PROP_PALETTE.PINK : PROP_PALETTE.CYAN;
         ctx.save();
@@ -228,13 +235,13 @@ export class ArcadeProp implements HabitatProp {
         ctx.strokeStyle = "#cbd5e1";
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(37, 88);
-        ctx.lineTo(35 + stickTilt, 77);
+        ctx.moveTo(27.5, 88);
+        ctx.lineTo(25.5 + stickTilt, 77);
         ctx.stroke();
 
         ctx.fillStyle = PROP_PALETTE.PINK;
         ctx.beginPath();
-        ctx.arc(35 + stickTilt, 76, 3.8, 0, Math.PI * 2);
+        ctx.arc(25.5 + stickTilt, 76, 3.8, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.restore();

@@ -12,7 +12,7 @@ export interface GlassRipple {
 
 export class HabitatEnclosurePainter {
     /** Toggle subtle 3D landmark markers inside the enclosure */
-    public showLandmarks = false;
+    public showLandmarks = true;
 
     private ripples: GlassRipple[] = [];
     private pulsePhase = 0;
@@ -58,10 +58,6 @@ export class HabitatEnclosurePainter {
         _currentActivity: ActivityId = CoreActivity.NONE,
     ): void {
         this.drawFourthWallRoom(ctx, width, height, cameraX);
-
-        if (this.showLandmarks) {
-            this.drawLandmarks(ctx, width, height, cameraX, activePoiId);
-        }
 
         // Grounding floor shadow directly below the orb at its exact Z floor plane
         const floorPoint = projectEnclosurePoint({ x: 0, y: 1.0, z: orbZ }, width, height, cameraX);
@@ -109,6 +105,10 @@ export class HabitatEnclosurePainter {
             ctx.fillStyle = backGlow;
             ctx.fillRect(0, 0, width, height);
         }
+
+        if (this.showLandmarks) {
+            this.drawLandmarks(ctx, width, height, cameraX, activePoiId);
+        }
     }
 
     private drawFourthWallRoom(
@@ -120,7 +120,6 @@ export class HabitatEnclosurePainter {
         const hw = ROOM_HALF_WIDTH;
         const t = this.theme;
 
-        // Compute exact projected corners for Back Wall (z=0) and Front Glass (z=1) across the wide room
         const bTL = projectEnclosurePoint({ x: -hw, y: -1, z: 0 }, width, height, cameraX);
         const bTR = projectEnclosurePoint({ x: hw, y: -1, z: 0 }, width, height, cameraX);
         const bBR = projectEnclosurePoint({ x: hw, y: 1, z: 0 }, width, height, cameraX);
@@ -144,6 +143,20 @@ export class HabitatEnclosurePainter {
         ctx.closePath();
         ctx.fill();
 
+        // Ceiling structural cross-beams
+        ctx.save();
+        ctx.strokeStyle = "rgba(38, 53, 82, 0.45)";
+        ctx.lineWidth = 1.5;
+        for (const bz of [0.33, 0.66]) {
+            const cL = projectEnclosurePoint({ x: -hw, y: -1, z: bz }, width, height, cameraX);
+            const cR = projectEnclosurePoint({ x: hw, y: -1, z: bz }, width, height, cameraX);
+            ctx.beginPath();
+            ctx.moveTo(Math.max(0, cL.x), cL.y);
+            ctx.lineTo(Math.min(width, cR.x), cR.y);
+            ctx.stroke();
+        }
+        ctx.restore();
+
         // 2. Floor plane
         const floorGrad = ctx.createLinearGradient(0, bBL.y, 0, fBL.y);
         floorGrad.addColorStop(0, t.floorTop);
@@ -157,7 +170,7 @@ export class HabitatEnclosurePainter {
         ctx.closePath();
         ctx.fill();
 
-        // 3. Left & Right converging end-walls
+        // 3. Left & Right converging end-walls with perspective panel ribs
         ctx.fillStyle = t.sideWallFill;
         if (bTL.x > 0) {
             ctx.beginPath();
@@ -167,6 +180,19 @@ export class HabitatEnclosurePainter {
             ctx.lineTo(fBL.x, fBL.y);
             ctx.closePath();
             ctx.fill();
+
+            ctx.save();
+            ctx.strokeStyle = t.wallRibStroke;
+            ctx.lineWidth = 1;
+            for (const sz of [0.25, 0.5, 0.75]) {
+                const pTop = projectEnclosurePoint({ x: -hw, y: -1, z: sz }, width, height, cameraX);
+                const pBot = projectEnclosurePoint({ x: -hw, y: 1, z: sz }, width, height, cameraX);
+                ctx.beginPath();
+                ctx.moveTo(pTop.x, pTop.y);
+                ctx.lineTo(pBot.x, pBot.y);
+                ctx.stroke();
+            }
+            ctx.restore();
         }
         if (bTR.x < width) {
             ctx.beginPath();
@@ -176,6 +202,19 @@ export class HabitatEnclosurePainter {
             ctx.lineTo(fBR.x, fBR.y);
             ctx.closePath();
             ctx.fill();
+
+            ctx.save();
+            ctx.strokeStyle = t.wallRibStroke;
+            ctx.lineWidth = 1;
+            for (const sz of [0.25, 0.5, 0.75]) {
+                const pTop = projectEnclosurePoint({ x: hw, y: -1, z: sz }, width, height, cameraX);
+                const pBot = projectEnclosurePoint({ x: hw, y: 1, z: sz }, width, height, cameraX);
+                ctx.beginPath();
+                ctx.moveTo(pTop.x, pTop.y);
+                ctx.lineTo(pBot.x, pBot.y);
+                ctx.stroke();
+            }
+            ctx.restore();
         }
 
         // 4. Back Wall (z = 0)
@@ -185,11 +224,11 @@ export class HabitatEnclosurePainter {
         ctx.fillStyle = backGrad;
         ctx.fillRect(bTL.x, bTL.y, bTR.x - bTL.x, bBL.y - bTL.y);
 
-        // Vertical architectural wall ribs along the back wall
+        // Vertical ribs + horizontal architectural wainscot band on back wall
         ctx.save();
         ctx.strokeStyle = t.wallRibStroke;
         ctx.lineWidth = 1.5;
-        const wallRibStep = 0.65;
+        const wallRibStep = 0.625;
         for (let wx = -hw + wallRibStep; wx < hw - 0.05; wx += wallRibStep) {
             const topP = projectEnclosurePoint({ x: wx, y: -1, z: 0 }, width, height, cameraX);
             if (topP.x < -10 || topP.x > width + 10) continue;
@@ -198,14 +237,23 @@ export class HabitatEnclosurePainter {
             ctx.lineTo(topP.x, bBL.y);
             ctx.stroke();
         }
+
+        // Horizontal mid-wall & lower wainscot trim lines
+        for (const wy of [0.38, 0.72]) {
+            const seamY = projectEnclosurePoint({ x: 0, y: wy, z: 0 }, width, height, cameraX).y;
+            ctx.beginPath();
+            ctx.moveTo(Math.max(0, bTL.x), seamY);
+            ctx.lineTo(Math.min(width, bTR.x), seamY);
+            ctx.stroke();
+        }
         ctx.restore();
 
-        // 5. Perspective Floor Grid
+        // 5. Perspective Floor Grid + Recessed Center Loft Mat
         ctx.save();
         ctx.strokeStyle = t.floorGridStroke;
         ctx.lineWidth = 1;
 
-        const gridStep = 0.52;
+        const gridStep = 0.5;
         for (let gx = -hw + gridStep; gx < hw - 0.05; gx += gridStep) {
             const pBack = projectEnclosurePoint({ x: gx, y: 1, z: 0 }, width, height, cameraX);
             const pFront = projectEnclosurePoint({ x: gx, y: 1, z: 1 }, width, height, cameraX);
@@ -226,17 +274,58 @@ export class HabitatEnclosurePainter {
             ctx.lineTo(Math.min(width, pRight.x), pRight.y);
             ctx.stroke();
         }
+
+        // Center cyber-loft deck mat
+        const matBL = projectEnclosurePoint({ x: -1.15, y: 1, z: 0.16 }, width, height, cameraX);
+        const matBR = projectEnclosurePoint({ x: 1.15, y: 1, z: 0.16 }, width, height, cameraX);
+        const matFR = projectEnclosurePoint({ x: 1.15, y: 1, z: 0.82 }, width, height, cameraX);
+        const matFL = projectEnclosurePoint({ x: -1.15, y: 1, z: 0.82 }, width, height, cameraX);
+
+        ctx.fillStyle = "rgba(10, 15, 26, 0.48)";
+        ctx.beginPath();
+        ctx.moveTo(matBL.x, matBL.y);
+        ctx.lineTo(matBR.x, matBR.y);
+        ctx.lineTo(matFR.x, matFR.y);
+        ctx.lineTo(matFL.x, matFL.y);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
         ctx.restore();
 
-        // 6. Architectural Seam Lines & Trim
+        // 6. Wall-to-Floor & Ceiling-to-Wall Ambient Occlusion (grounds the room corners)
+        const floorAo = ctx.createLinearGradient(0, bBL.y, 0, bBL.y + (fBL.y - bBL.y) * 0.28);
+        floorAo.addColorStop(0, "rgba(4, 7, 14, 0.68)");
+        floorAo.addColorStop(1, "rgba(4, 7, 14, 0)");
+        ctx.fillStyle = floorAo;
+        ctx.beginPath();
+        ctx.moveTo(bBL.x, bBL.y);
+        ctx.lineTo(bBR.x, bBR.y);
+        ctx.lineTo(fBR.x, fBR.y);
+        ctx.lineTo(fBL.x, fBL.y);
+        ctx.closePath();
+        ctx.fill();
+
+        const ceilAo = ctx.createLinearGradient(0, bTL.y, 0, bTL.y - (bTL.y - fTL.y) * 0.25);
+        ceilAo.addColorStop(0, "rgba(4, 7, 14, 0.55)");
+        ceilAo.addColorStop(1, "rgba(4, 7, 14, 0)");
+        ctx.fillStyle = ceilAo;
+        ctx.beginPath();
+        ctx.moveTo(fTL.x, fTL.y);
+        ctx.lineTo(fTR.x, fTR.y);
+        ctx.lineTo(bTR.x, bTR.y);
+        ctx.lineTo(bTL.x, bTL.y);
+        ctx.closePath();
+        ctx.fill();
+
+        // 7. Architectural Seam Lines & Trim
         ctx.save();
         ctx.strokeStyle = t.seamStroke;
         ctx.lineWidth = 1.5;
-
-        // Back wall ceiling & floor seams
         ctx.strokeRect(bTL.x, bTL.y, bTR.x - bTL.x, bBL.y - bTL.y);
 
-        // End-wall corner edges
         ctx.beginPath();
         ctx.moveTo(fTL.x, fTL.y);
         ctx.lineTo(bTL.x, bTL.y);
@@ -248,16 +337,14 @@ export class HabitatEnclosurePainter {
         ctx.lineTo(bBR.x, bBR.y);
         ctx.stroke();
 
-        // Subtle baseboard trim along back wall
-        const baseY = bBL.y - (bBL.y - bTL.y) * 0.08;
+        const baseY = bBL.y - (bBL.y - bTL.y) * 0.06;
         ctx.strokeStyle = t.baseboardStroke;
-        ctx.lineWidth = 1;
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.moveTo(Math.max(0, bBL.x), baseY);
         ctx.lineTo(Math.min(width, bBR.x), baseY);
         ctx.stroke();
 
-        // Screen-edge glass bezel frame
         ctx.strokeStyle = t.bezelStroke;
         ctx.lineWidth = 2;
         ctx.strokeRect(1, 1, width - 2, height - 2);

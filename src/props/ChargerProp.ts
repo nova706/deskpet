@@ -9,7 +9,6 @@ import {
 import { drawSvgLayers, type SvgPathLayer } from "../core/habitat/SvgPathRenderer";
 
 const CHARGER_VIEWBOX = { w: 148, h: 276 } as const;
-const CHARGER_SCALE = 1.22;
 
 const CHARGER_CYLINDER_LAYERS: readonly SvgPathLayer[] = [
     // 1. Translucent cylindrical glass chamber
@@ -90,6 +89,7 @@ export class ChargerProp implements HabitatProp {
         public readonly x: number,
         public readonly y: number,
         public readonly z: number,
+        public readonly scale = 1,
     ) { }
 
     onTap(): void {
@@ -141,17 +141,14 @@ export class ChargerProp implements HabitatProp {
         const active = isFocused || renderCtx.isCharging;
         this.tapFlash = Math.max(0, this.tapFlash - 0.05);
 
-        ctx.save();
-        ctx.scale(CHARGER_SCALE, CHARGER_SCALE);
-
-        // 1. Soft grounding floor shadow matching cylindrical base
-        const shadow = ctx.createRadialGradient(0, -4, 10, 0, -4, 82);
-        shadow.addColorStop(0, "rgba(0, 0, 0, 0.52)");
-        shadow.addColorStop(0.65, "rgba(0, 0, 0, 0.24)");
+        // 1. Grounding floor shadow tucked cleanly beneath the cylindrical pedestal base
+        const shadow = ctx.createRadialGradient(6, -12, 8, 6, -12, 74);
+        shadow.addColorStop(0, "rgba(0, 0, 0, 0.58)");
+        shadow.addColorStop(0.65, "rgba(0, 0, 0, 0.26)");
         shadow.addColorStop(1, "rgba(0, 0, 0, 0)");
         ctx.fillStyle = shadow;
         ctx.beginPath();
-        ctx.ellipse(0, -4, 82, 19, 0, 0, Math.PI * 2);
+        ctx.ellipse(6, -12, 74, 15, 0.08, 0, Math.PI * 2);
         ctx.fill();
 
         // 2. Render 3D cylindrical shell layers
@@ -187,8 +184,6 @@ export class ChargerProp implements HabitatProp {
         renderCtx: PropRenderContext,
     ): void {
         const active = isFocused || renderCtx.isCharging;
-        ctx.save();
-        ctx.scale(CHARGER_SCALE, CHARGER_SCALE);
         this.drawEnergyRings(ctx, timeSec, active, false);
         ctx.restore();
     }

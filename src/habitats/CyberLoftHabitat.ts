@@ -30,11 +30,11 @@ const CYBER_LOFT_OPEN_SPOTS: readonly OpenSpot[] = [
 export function createCyberLoftHabitat(): HabitatDefinition {
     const props: HabitatProp[] = [
         new WindowProp(-0.15, -0.05, 0.0),
-        new BedProp(1.92, 0.16, 0.04),
+        new BedProp(1.8, 0.16, 0.04),
         new SpeakersProp(1.05, 1.0, 0.08),
         new HoloTerminalProp(-0.15, 1.0, 0.26),
-        new ChargerProp(-2.05, 1.0, 0.36),
-        new ArcadeProp(2.28, 1.0, 0.42),
+        new ChargerProp(-2, 1.0, 0.5),
+        new ArcadeProp(2.2, 1.0, .9),
     ];
 
     return {

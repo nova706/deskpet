@@ -17,8 +17,8 @@ export const ATMOSPHERE_CONFIG = {
     DUST_SPEED_Y: -0.045,
     DUST_DRIFT_X: 0.03,
     CEILING_FIXTURE_XS: [-1.45, 0.0, 1.45] as const,
-    ORB_BOUNCE_ALPHA: 0.26,
-    PROP_BOUNCE_ALPHA: 0.22,
+    ORB_BOUNCE_ALPHA: 0.36,
+    PROP_BOUNCE_ALPHA: 0.30,
 } as const;
 
 export interface AtmosphereLightSource {
@@ -66,11 +66,12 @@ export interface HabitatProp<TMotion = unknown> {
     readonly x: number;
     readonly y: number;
     readonly z: number;
-    /** Logical silhouette bounds for accurate screen hit-testing */
+    /** Optional uniform visual & hit-bounds scale multiplier (defaults to 1.0) */
+    readonly scale?: number;
+    /** Optional local offset from (x, y, z) where the pet focuses/hovers during interaction */
+    readonly interactionOffset?: { readonly dx?: number; readonly dy?: number; readonly dz?: number };
     readonly bounds: PropHitBounds;
-    /** Optional tap feedback trigger when clicked by the user */
     onTap?(): void;
-    /** Optional dynamic floor/wall bounce light emitted by this prop */
     getLightSource?(
         timeSec: number,
         isFocused: boolean,

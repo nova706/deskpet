@@ -61,6 +61,7 @@ export class WindowProp implements HabitatProp {
         public readonly x: number,
         public readonly y: number,
         public readonly z: number,
+        public readonly scale = 1,
     ) { }
 
     onTap(): void { this.tapFlash = 1; }

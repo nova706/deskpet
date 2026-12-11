@@ -107,9 +107,10 @@ export class HabitatAtmospherePainter {
         propLights: readonly AtmosphereLightSource[],
     ): void {
         ctx.save();
+        ctx.globalCompositeOperation = "lighter";
 
         // 1. Orb Bot's dynamic accent bounce on the floor directly beneath it
-        const heightFade = Math.max(0.25, 1 - Math.max(0, 0.85 - orbPos.y) * 0.55);
+        const heightFade = Math.max(0.3, 1 - Math.max(0, 0.85 - orbPos.y) * 0.5);
         this.drawFloorPool(
             ctx,
             width,
@@ -118,11 +119,11 @@ export class HabitatAtmospherePainter {
             orbPos.x,
             orbPos.z,
             orbAccentColor,
-            78,
+            92,
             ATMOSPHERE_CONFIG.ORB_BOUNCE_ALPHA * heightFade,
         );
 
-        // 2. Active prop bounce pools
+        // 2. Active prop bounce pools + subtle vertical wall wash
         for (const light of propLights) {
             this.drawFloorPool(
                 ctx,
@@ -135,9 +136,50 @@ export class HabitatAtmospherePainter {
                 light.radius,
                 ATMOSPHERE_CONFIG.PROP_BOUNCE_ALPHA * light.intensity,
             );
+            this.drawWallWash(
+                ctx,
+                width,
+                height,
+                cameraX,
+                light.x,
+                light.z,
+                light.color,
+                light.radius * 0.95,
+                ATMOSPHERE_CONFIG.PROP_BOUNCE_ALPHA * 0.55 * light.intensity,
+            );
         }
 
         ctx.restore();
+    }
+
+    private drawWallWash(
+        ctx: CanvasRenderingContext2D,
+        width: number,
+        height: number,
+        cameraX: number,
+        worldX: number,
+        worldZ: number,
+        hexColor: string,
+        baseRadius: number,
+        alpha: number,
+    ): void {
+        if (alpha <= 0.005) return;
+        const wallProj = projectEnclosurePoint({ x: worldX, y: 0.35, z: worldZ }, width, height, cameraX);
+        const r = baseRadius * wallProj.depthScale;
+        if (wallProj.x + r < 0 || wallProj.x - r > width) return;
+
+        const alphaByte = Math.min(255, Math.round(alpha * 255))
+            .toString(16)
+            .padStart(2, "0");
+
+        const grad = ctx.createRadialGradient(wallProj.x, wallProj.y, 4, wallProj.x, wallProj.y, r);
+        grad.addColorStop(0, `${hexColor}${alphaByte}`);
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(wallProj.x, wallProj.y, r, 0, Math.PI * 2);
+        ctx.fill();
     }
 
     /** Draws either background motes (z <= orbZ) or foreground motes (z > orbZ) */

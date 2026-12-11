@@ -73,8 +73,9 @@ export class HabitatPropPainter {
                 height,
                 cameraX,
             );
-            const scaledW = prop.bounds.w * proj.depthScale;
-            const scaledH = prop.bounds.h * proj.depthScale;
+            const effectiveScale = proj.depthScale * (prop.scale ?? 1);
+            const scaledW = prop.bounds.w * effectiveScale;
+            const scaledH = prop.bounds.h * effectiveScale;
 
             const left = proj.x - scaledW * prop.bounds.anchorX - paddingPx;
             const right = left + scaledW + paddingPx * 2;
@@ -105,10 +106,11 @@ export class HabitatPropPainter {
         if (proj.x < -380 || proj.x > renderCtx.width + 380) return;
 
         const isFocused = renderCtx.activeProp === prop;
+        const effectiveScale = proj.depthScale * (prop.scale ?? 1);
 
         ctx.save();
         ctx.translate(proj.x, proj.y);
-        ctx.scale(proj.depthScale, proj.depthScale);
+        ctx.scale(effectiveScale, effectiveScale);
         if (overlayOnly) {
             prop.drawActiveOverlay?.(ctx, this.timeSec, isFocused, renderCtx);
         } else {

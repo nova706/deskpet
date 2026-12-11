@@ -1,5 +1,5 @@
 import type { HabitatSnapshot } from "../contracts/EngineSnapshot";
-import { ROOM_HALF_WIDTH } from "../habitat/HabitatLayout";
+import { HABITAT_STAGE, ROOM_HALF_WIDTH } from "../habitat/HabitatLayout";
 
 export interface Vec3 {
     x: number;
@@ -127,7 +127,7 @@ export class HabitatPhysics {
         this.resolveWallCollisions(step);
 
         // z = 0 (back wall) -> scale 0.36; z = 1 (front glass) -> scale 1.00
-        const depthScale = 0.36 + this.position.z * 0.64;
+        const depthScale = HABITAT_STAGE.MIN_DEPTH_SCALE + this.position.z * (1 - HABITAT_STAGE.MIN_DEPTH_SCALE);
         const depthFog = 1.0 - this.position.z;
 
         const squashX = 1 - this.wallSquishX + this.wallSquishY * 0.55 + this.glassSquish;

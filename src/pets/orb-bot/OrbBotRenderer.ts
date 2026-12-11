@@ -73,6 +73,9 @@ export class OrbBotRenderer implements PetRenderer {
 
     private gameBlend = 0;
 
+    private renderWidth = DISPLAY_WIDTH;
+    private renderHeight = DISPLAY_HEIGHT;
+
     constructor(
         private readonly layout: HabitatLayout,
         private readonly propPainter: HabitatPropPainter,
@@ -88,7 +91,9 @@ export class OrbBotRenderer implements PetRenderer {
         this.propPainter.update(dtSec);
 
         if (snapshot.firedTrigger === Trigger.GLASS_KNOCK) {
-            this.enclosurePainter.spawnTapRipple(snapshot.touch.x, snapshot.touch.y, true);
+            const rx = (snapshot.touch.x / DISPLAY_WIDTH) * this.renderWidth;
+            const ry = (snapshot.touch.y / DISPLAY_HEIGHT) * this.renderHeight;
+            this.enclosurePainter.spawnTapRipple(rx, ry, true);
             this.gazeSnapTimer = 0.65;
             if (snapshot.activity.type !== OrbActivity.SLEEPING && !snapshot.activeGame) {
                 this.blinkAmount = 1;
@@ -97,7 +102,9 @@ export class OrbBotRenderer implements PetRenderer {
             snapshot.firedTrigger === Trigger.NUDGE &&
             snapshot.triggerPayload?.dirX !== undefined
         ) {
-            this.enclosurePainter.spawnTapRipple(snapshot.touch.x, snapshot.touch.y, false);
+            const rx = (snapshot.touch.x / DISPLAY_WIDTH) * this.renderWidth;
+            const ry = (snapshot.touch.y / DISPLAY_HEIGHT) * this.renderHeight;
+            this.enclosurePainter.spawnTapRipple(rx, ry, false);
             this.gazeSnapTimer = 0.45;
             if (snapshot.activity.type !== OrbActivity.SLEEPING && !snapshot.activeGame) {
                 this.blinkAmount = 1;
@@ -163,6 +170,9 @@ export class OrbBotRenderer implements PetRenderer {
         height: number,
         snapshot: EngineSnapshot,
     ): void {
+        this.renderWidth = width;
+        this.renderHeight = height;
+
         ctx.fillStyle = this.theme.backdropFill;
         ctx.fillRect(0, 0, width, height);
 
