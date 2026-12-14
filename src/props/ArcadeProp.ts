@@ -19,7 +19,6 @@ export class ArcadeProp extends BaseHabitatProp<ActivityChoreography> {
         super({
             inspectOffset: { dgx: 1.35, dgy: 0.05, dgz: 0.65 },
             useOffset: { dgx: 1.05, dgy: 0.05, dgz: 0.68 },
-            useYaw: -1.02,
             ...placement,
         });
     }

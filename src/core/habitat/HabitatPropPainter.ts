@@ -1,6 +1,3 @@
-import { ChargerProp } from "../../props/ChargerProp";
-import { HoloTerminalProp } from "../../props/HoloTerminalProp";
-import { CoreActivity } from "../contracts/Activity";
 import type {
     AtmosphereLightSource,
     FloorLightShaft,
@@ -65,19 +62,12 @@ export class HabitatPropPainter {
     }
 
     /**
-     * Renders foreground prop overlays ONLY once the pet has physically docked into the prop
-     * (except always-foreground translucent HUD screens like HoloTerminalProp).
+     * Renders foreground prop overlays for any prop implementing `drawActiveOverlay`.
+     * Each prop decides internally (via `isFocused` and `renderCtx`) when to draw.
      */
     drawActiveOverlays(ctx: CanvasRenderingContext2D, renderCtx: PropRenderContext): void {
-        const isDocked = Boolean(renderCtx.isPropDocked) && renderCtx.activity !== CoreActivity.INVESTIGATING;
-
         for (const prop of this.sortedProps) {
             if (!prop.drawActiveOverlay) continue;
-            const isActivelyDocked = renderCtx.activeProp === prop && isDocked;
-            const isActivelyCharging = prop instanceof ChargerProp && renderCtx.isCharging;
-            const alwaysForeground = prop instanceof HoloTerminalProp;
-            if (!isActivelyDocked && !isActivelyCharging && !alwaysForeground) continue;
-
             this.renderProp(ctx, prop, renderCtx, true);
         }
     }

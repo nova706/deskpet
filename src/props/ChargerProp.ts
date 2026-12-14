@@ -244,6 +244,7 @@ export class ChargerProp extends BaseHabitatProp<ActivityChoreography> {
         isFocused: boolean,
         renderCtx: PropRenderContext,
     ): void {
+        if (!renderCtx.isCharging && !(isFocused && renderCtx.isPropDocked)) return;
         const zPx = ISO_STAGE.TILE_HALF_H * 2;
         const active = isFocused || renderCtx.isCharging;
         const accent = renderCtx.isCharging ? PROP_PALETTE.MINT : PROP_PALETTE.CYAN;

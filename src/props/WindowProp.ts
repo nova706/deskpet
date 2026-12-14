@@ -7,52 +7,58 @@ import {
     type PropInteractionView,
     type PropRenderContext,
 } from "../core/contracts/HabitatProp";
-import { drawSvgLayers, getCompiledPath, type SvgPathLayer } from "../core/habitat/SvgPathRenderer";
 import type { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityChoreographer";
 import { CyberCityExteriorPainter, type ExteriorScenePainter } from "./CyberCityExteriorPainter";
 
 const WINDOW_VIEWBOX = { w: 840, h: 340 } as const;
 
-const WINDOW_FRAME_LAYERS: readonly SvgPathLayer[] = [
-    {
-        d: "M 18 6 H 822 L 836 20 V 320 L 822 334 H 18 L 4 320 V 20 Z",
-        fill: PROP_PALETTE.BODY_DARK,
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 2.5,
-    },
-    {
-        d: "M 28 18 H 262 L 274 30 V 310 L 262 322 H 28 L 16 310 V 30 Z",
-        fill: PROP_PALETTE.BODY_MID,
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 2,
-    },
-    {
-        d: "M 304 14 H 536 L 550 28 V 312 L 536 326 H 304 L 290 312 V 28 Z",
-        fill: PROP_PALETTE.BODY_MID,
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 2,
-    },
-    {
-        d: "M 578 18 H 812 L 824 30 V 310 L 812 322 H 578 L 566 310 V 30 Z",
-        fill: PROP_PALETTE.BODY_MID,
-        stroke: PROP_PALETTE.STROKE,
-        strokeWidth: 2,
-    },
-    {
-        d: "M 279 22 H 285 V 318 H 279 Z M 555 22 H 561 V 318 H 555 Z",
-        fill: PROP_PALETTE.BODY_LIGHT,
-    },
+interface ChamferBox {
+    readonly x0: number;
+    readonly y0: number;
+    readonly x1: number;
+    readonly y1: number;
+    readonly cut: number;
+}
+
+const OUTER_FRAME: ChamferBox = { x0: 4, y0: 6, x1: 836, y1: 334, cut: 14 };
+
+const PANE_BEZELS: readonly ChamferBox[] = [
+    { x0: 16, y0: 18, x1: 274, y1: 322, cut: 12 },
+    { x0: 290, y0: 14, x1: 550, y1: 326, cut: 14 },
+    { x0: 566, y0: 18, x1: 824, y1: 322, cut: 12 },
 ];
 
-const COMBINED_GLASS_CLIP =
-    "M 34 26 H 256 L 266 36 V 304 L 256 314 H 34 L 24 304 V 36 Z " +
-    "M 310 22 H 530 L 542 34 V 306 L 530 318 H 310 L 298 306 V 34 Z " +
-    "M 584 26 H 806 L 816 36 V 304 L 806 314 H 584 L 574 304 V 36 Z";
+const GLASS_PANES: readonly ChamferBox[] = [
+    { x0: 24, y0: 26, x1: 266, y1: 314, cut: 10 },
+    { x0: 298, y0: 22, x1: 542, y1: 318, cut: 12 },
+    { x0: 574, y0: 26, x1: 816, y1: 314, cut: 10 },
+];
 
-const GLASS_GLARE_PATH =
-    "M 56 26 H 118 L 76 314 H 30 Z " +
-    "M 336 22 H 406 L 362 318 H 308 Z " +
-    "M 608 26 H 670 L 628 314 H 582 Z";
+const GLASS_GLARE_QUADS: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
+    [56, 26, 118, 76, 314, 30],
+    [336, 22, 406, 362, 318, 308],
+    [608, 26, 670, 628, 314, 582]
+];
+
+function traceChamferRect(ctx: CanvasRenderingContext2D, b: ChamferBox): void {
+    const { x0, y0, x1, y1, cut: c } = b;
+    ctx.moveTo(x0 + c, y0);
+    ctx.lineTo(x1 - c, y0);
+    ctx.lineTo(x1, y0 + c);
+    ctx.lineTo(x1, y1 - c);
+    ctx.lineTo(x1 - c, y1);
+    ctx.lineTo(x0 + c, y1);
+    ctx.lineTo(x0, y1 - c);
+    ctx.lineTo(x0, y0 + c);
+    ctx.closePath();
+}
+
+function traceAllGlassPanes(ctx: CanvasRenderingContext2D): void {
+    ctx.beginPath();
+    for (const pane of GLASS_PANES) {
+        traceChamferRect(ctx, pane);
+    }
+}
 
 export class WindowProp extends BaseHabitatProp<ActivityChoreography> {
     public readonly footprint = { spanX: 4.4, spanY: 0.25, heightZ: 2.15 };
@@ -99,16 +105,11 @@ export class WindowProp extends BaseHabitatProp<ActivityChoreography> {
         };
     }
 
-    /**
-     * Emits 3 isometric floor light shafts projected from the window panes onto the floor
-     * (rendered in HabitatAtmospherePainter underneath all props & pets).
-     */
     getFloorLightShafts(_timeSec: number, renderCtx: PropRenderContext): readonly FloorLightShaft[] {
         const tod = this.exteriorPainter.resolveTheme(renderCtx.timeOfDay);
         const alpha = Math.min(0.42, tod.beamAlpha + this.tapFlash * 0.14);
         const sunSkewGx = Math.cos(((renderCtx.timeOfDay - 12) / 12) * Math.PI) * 0.42;
 
-        // Window spans ~5.5 tiles centered at this.gx along the gy = 0 wall
         const halfSpan = 2.65;
         const paneIntervals: ReadonlyArray<readonly [number, number]> = [
             [-0.92, -0.36],
@@ -148,16 +149,38 @@ export class WindowProp extends BaseHabitatProp<ActivityChoreography> {
     }
 
     private drawFrame(ctx: CanvasRenderingContext2D, targetW: number, targetH: number): void {
-        drawSvgLayers(
-            ctx,
-            WINDOW_FRAME_LAYERS,
-            WINDOW_VIEWBOX.w,
-            WINDOW_VIEWBOX.h,
-            targetW,
-            targetH,
-            0.5,
-            0.5,
-        );
+        ctx.save();
+        ctx.translate(-targetW * 0.5, -targetH * 0.5);
+        ctx.scale(targetW / WINDOW_VIEWBOX.w, targetH / WINDOW_VIEWBOX.h);
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+
+        // Outer bulkhead frame
+        ctx.beginPath();
+        traceChamferRect(ctx, OUTER_FRAME);
+        ctx.fillStyle = PROP_PALETTE.BODY_DARK;
+        ctx.fill();
+        ctx.strokeStyle = PROP_PALETTE.STROKE;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Three recessed pane bezels
+        ctx.beginPath();
+        for (const bezel of PANE_BEZELS) {
+            traceChamferRect(ctx, bezel);
+        }
+        ctx.fillStyle = PROP_PALETTE.BODY_MID;
+        ctx.fill();
+        ctx.strokeStyle = PROP_PALETTE.STROKE;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Vertical mullion dividers
+        ctx.fillStyle = PROP_PALETTE.BODY_LIGHT;
+        ctx.fillRect(279, 22, 6, 296);
+        ctx.fillRect(555, 22, 6, 296);
+
+        ctx.restore();
     }
 
     private drawExteriorThroughGlass(
@@ -171,13 +194,23 @@ export class WindowProp extends BaseHabitatProp<ActivityChoreography> {
         ctx.save();
         ctx.translate(-targetW * 0.5, -targetH * 0.5);
         ctx.scale(targetW / WINDOW_VIEWBOX.w, targetH / WINDOW_VIEWBOX.h);
-        ctx.clip(getCompiledPath(COMBINED_GLASS_CLIP));
+
+        traceAllGlassPanes(ctx);
+        ctx.clip();
 
         this.exteriorPainter.draw(ctx, WINDOW_VIEWBOX.w, WINDOW_VIEWBOX.h, timeSec, renderCtx, tod);
 
         // Glass reflection sheen
+        ctx.beginPath();
+        for (const [xTopL, yTop, xTopR, xBotR, yBot, xBotL] of GLASS_GLARE_QUADS) {
+            ctx.moveTo(xTopL, yTop);
+            ctx.lineTo(xTopR, yTop);
+            ctx.lineTo(xBotR, yBot);
+            ctx.lineTo(xBotL, yBot);
+            ctx.closePath();
+        }
         ctx.fillStyle = `rgba(255, 255, 255, ${0.04 + this.tapFlash * 0.08})`;
-        ctx.fill(getCompiledPath(GLASS_GLARE_PATH));
+        ctx.fill();
 
         ctx.restore();
     }
@@ -193,9 +226,10 @@ export class WindowProp extends BaseHabitatProp<ActivityChoreography> {
         ctx.scale(targetW / WINDOW_VIEWBOX.w, targetH / WINDOW_VIEWBOX.h);
 
         const activeHighlight = isFocused || this.tapFlash > 0.05;
+        traceAllGlassPanes(ctx);
         ctx.strokeStyle = activeHighlight ? PROP_PALETTE.CYAN : "rgba(56, 189, 248, 0.42)";
         ctx.lineWidth = isFocused ? 2.4 : 1.8 + this.tapFlash * 1.4;
-        ctx.stroke(getCompiledPath(COMBINED_GLASS_CLIP));
+        ctx.stroke();
 
         ctx.restore();
     }

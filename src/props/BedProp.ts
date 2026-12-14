@@ -152,6 +152,7 @@ export class BedProp extends BaseHabitatProp<ActivityChoreography> {
         isFocused: boolean,
         renderCtx: PropRenderContext,
     ): void {
+        if (!isFocused || !renderCtx.isPropDocked) return;
         const zPx = ISO_STAGE.TILE_HALF_H * 2;
         const padH = 0.14 * zPx;
         const isSleeping = isFocused && renderCtx.activity === CoreActivity.SLEEPING;

@@ -117,12 +117,13 @@ export interface IsoPlacement {
 
 export type PropConstructor<T extends HabitatProp = HabitatProp> = abstract new (...args: never[]) => T;
 
-export interface HabitatProp<TMotion = unknown> {
+export interface HabitatProp<TMotion = unknown, TCanvasCtx = CanvasRenderingContext2D> {
     readonly gx: number;
     readonly gy: number;
     readonly gz: number;
     readonly scale: number;
     readonly footprint: PropFootprint;
+    readonly depthBias?: number;
     getWorldPosition(): IsoPoint;
     getDepth(): number;
     getCollisionBox(): PropCollisionBox;
@@ -137,13 +138,13 @@ export interface HabitatProp<TMotion = unknown> {
     ): AtmosphereLightSource | null;
     getFloorLightShafts?(timeSec: number, renderCtx: PropRenderContext): readonly FloorLightShaft[] | null;
     draw(
-        ctx: CanvasRenderingContext2D,
+        ctx: TCanvasCtx,
         timeSec: number,
         isFocused: boolean,
         renderCtx: PropRenderContext,
     ): void;
     drawActiveOverlay?(
-        ctx: CanvasRenderingContext2D,
+        ctx: TCanvasCtx,
         timeSec: number,
         isFocused: boolean,
         renderCtx: PropRenderContext,
@@ -152,15 +153,12 @@ export interface HabitatProp<TMotion = unknown> {
     updateInteraction?(ctx: PropInteractionView): TMotion;
 }
 
-/**
- * Shared polymorphic base class for isometric props.
- * Provides 3D grid collision bounds, distinct inspect vs. use stances, and hit-testing.
- */
 export abstract class BaseHabitatProp<TMotion = unknown> implements HabitatProp<TMotion> {
     readonly gx: number;
     readonly gy: number;
     readonly gz: number;
     readonly scale: number;
+    readonly depthBias?: number;
     abstract readonly footprint: PropFootprint;
 
     private readonly inspectOffset: Required<IsoOffset>;
@@ -193,7 +191,7 @@ export abstract class BaseHabitatProp<TMotion = unknown> implements HabitatProp<
     }
 
     getDepth(): number {
-        return computeIsoDepth(this.getWorldPosition()) - 1;
+        return computeIsoDepth(this.getWorldPosition()) - 1 + (this.depthBias ?? 0);
     }
 
     getCollisionBox(): PropCollisionBox {
