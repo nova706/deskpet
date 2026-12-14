@@ -1,46 +1,34 @@
-import type { ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
 import { ArcadeProp } from "../../../../props/ArcadeProp";
 import { SpeakersProp } from "../../../../props/SpeakersProp";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
+import { PropDockingSequencer } from "../../render/OrbLocomotion";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 
 export class JammingRoutine implements OrbActivityRoutine {
-    private activeSpot: ResolvedSpot | null = null;
+    private readonly docker = new PropDockingSequencer();
     private particleTimer = 0.8;
-    private arrived = false;
-    private travelElapsed = 0;
 
     enter(ctx: RoutineContext): void {
         this.particleTimer = 0.8;
-        this.arrived = false;
-        this.travelElapsed = 0;
         ctx.navigator.setHopStyle("BOUNCE");
-        ctx.habitat?.setDockProp(null);
-
-        this.activeSpot = ctx.layout.pickSpot([SpeakersProp, ArcadeProp], "JAM", this.activeSpot?.key);
-        ctx.habitat?.setTarget(this.activeSpot.useStance.position, 1.15);
-        ctx.navigator.lookAt(this.activeSpot.useStance.yaw, 0.05);
+        const spot = ctx.layout.pickSpot([SpeakersProp, ArcadeProp], "JAM", this.docker.currentSpot?.key);
+        this.docker.start(ctx, spot, { approachSpeed: 1.15 });
     }
 
     isDockedAtProp(): boolean {
-        return this.arrived;
+        return this.docker.isDocked;
     }
 
     update(ctx: RoutineContext): ActivityChoreography {
-        if (!this.arrived) {
-            this.travelElapsed += ctx.dtSec;
-            if (ctx.isAtTarget(0.28) || this.travelElapsed > 2.4) {
-                this.arrived = true;
-            } else {
-                return {
-                    bounceY: 0,
-                    roll: Math.sin(ctx.phase * 4.0) * 0.07,
-                    breathScale: 0,
-                    squash: 0,
-                    eyeOverride: "HAPPY_POP",
-                    particleToSpawn: null,
-                };
-            }
+        if (!this.docker.update(ctx)) {
+            return {
+                bounceY: 0,
+                roll: Math.sin(ctx.phase * 4.0) * 0.07,
+                breathScale: 0,
+                squash: 0,
+                eyeOverride: "HAPPY_POP",
+                particleToSpawn: null,
+            };
         }
 
         ctx.navigator.lookAt(
@@ -70,6 +58,6 @@ export class JammingRoutine implements OrbActivityRoutine {
     }
 
     getActivePoiId(): string | undefined {
-        return this.activeSpot?.key;
+        return this.docker.currentSpot?.key;
     }
 }

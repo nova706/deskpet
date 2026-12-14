@@ -1,7 +1,7 @@
 import { Emotion } from "../../../../core/contracts/Emotion";
-import { DISPLAY_HEIGHT, DISPLAY_WIDTH } from "../../../../core/contracts/HardwareHAL";
+import { CameraInputMapper } from "../../../../core/habitat/CameraInputMapper";
 import type { ResolvedSpot } from "../../../../core/habitat/HabitatLayout";
-import { screenTapToFloorPoint, type IsoPoint } from "../../../../core/habitat/IsoProjection";
+import { type IsoPoint } from "../../../../core/habitat/IsoProjection";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbEmoteType } from "../../render/OrbPoseCatalog";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
@@ -39,19 +39,16 @@ export class InvestigatingRoutine implements OrbActivityRoutine {
         ) {
             this.activeSpot = null;
             const hab = ctx.snapshot.habitat;
-            const floorTarget = screenTapToFloorPoint(
+            const mapper = new CameraInputMapper();
+            const floorTarget = mapper.mapScreenTapToFloor(
                 ctx.snapshot.activity.focusX,
                 ctx.snapshot.activity.focusY,
-                DISPLAY_WIDTH,
-                DISPLAY_HEIGHT,
                 ctx.snapshot.triggerPayload?.cameraX ?? hab.cameraX,
                 ctx.snapshot.triggerPayload?.cameraY ?? hab.cameraY,
-                0.85,
                 ctx.snapshot.triggerPayload?.zoom ?? hab.zoom,
             );
             this.floorInspectPoint = floorTarget;
 
-            // Hover slightly offset from the tapped floor point so the bot can look down at it
             const hoverGx = Math.max(0.85, floorTarget.gx - 0.35);
             const hoverGy = Math.max(0.85, floorTarget.gy - 0.35);
             ctx.habitat?.setTarget({ gx: hoverGx, gy: hoverGy, gz: 0.65 }, moveSpeed);

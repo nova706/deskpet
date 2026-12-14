@@ -1,4 +1,4 @@
-import type { OrbNavigator3D } from "./OrbNavigator3D";
+import type { OrbLocomotion } from "./OrbLocomotion";
 
 export interface OrbBodyRenderOptions {
     readonly radius: number;
@@ -8,7 +8,7 @@ export interface OrbBodyRenderOptions {
     readonly spinAngle: number;
     readonly spinAxisAngle: number;
     readonly accentColor: string;
-    readonly navigator: OrbNavigator3D;
+    readonly navigator: OrbLocomotion;
 }
 
 interface Vec3 {
@@ -127,7 +127,7 @@ export class OrbBodyPainter {
         pitch: number,
         spinAngle: number,
         spinAxisAngle: number,
-        navigator: OrbNavigator3D,
+        navigator: OrbLocomotion,
         accentColor: string,
     ): void {
         const steps = 40;
@@ -188,7 +188,7 @@ export class OrbBodyPainter {
         pitch: number,
         spinAngle: number,
         spinAxisAngle: number,
-        navigator: OrbNavigator3D,
+        navigator: OrbLocomotion,
         curveFn: (t: number) => Vec3,
         grooveColor: string,
         lineWidth: number,
@@ -225,7 +225,7 @@ export class OrbBodyPainter {
         pitch: number,
         spinAngle: number,
         spinAxisAngle: number,
-        navigator: OrbNavigator3D,
+        navigator: OrbLocomotion,
         curveFn: (t: number) => Vec3,
         offsetY: number,
         color: string,
@@ -262,7 +262,7 @@ export class OrbBodyPainter {
         pitch: number,
         spinAngle: number,
         spinAxisAngle: number,
-        navigator: OrbNavigator3D,
+        navigator: OrbLocomotion,
     ): Vec3 {
         const cosAxis = Math.cos(spinAxisAngle);
         const sinAxis = Math.sin(spinAxisAngle);

@@ -15,7 +15,7 @@ import { SleepingRoutine } from "../activities/routines/SleepingRoutine";
 import { SulkingRoutine } from "../activities/routines/SulkingRoutine";
 import { TantrumRoutine } from "../activities/routines/TantrumRoutine";
 import { ZoomiesRoutine } from "../activities/routines/ZoomiesRoutine";
-import type { OrbNavigator3D } from "./OrbNavigator3D";
+import type { OrbLocomotion } from "./OrbLocomotion";
 import type { OrbEmoteType } from "./OrbPoseCatalog";
 
 export interface ActivityChoreography {
@@ -60,7 +60,7 @@ export class OrbActivityChoreographer {
         dtSec: number,
         snapshot: EngineSnapshot,
         vitality: number,
-        navigator: OrbNavigator3D,
+        navigator: OrbLocomotion,
         habitat?: HabitatController,
     ): ActivityChoreography {
         const act = snapshot.activity.type;
@@ -107,8 +107,10 @@ export class OrbActivityChoreographer {
         };
 
         if (justStarted) {
+            navigator.setHopStyle(null);
             routine.enter?.(ctx);
         }
+        navigator.syncEmotionGait(snapshot.emotion);
 
         return routine.update(ctx);
     }

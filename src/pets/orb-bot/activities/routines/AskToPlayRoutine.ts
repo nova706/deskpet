@@ -1,5 +1,5 @@
 import { DISPLAY_HEIGHT, DISPLAY_WIDTH } from "../../../../core/contracts/HardwareHAL";
-import { screenTapToFloorPoint } from "../../../../core/habitat/IsoProjection";
+import { CameraInputMapper } from "../../../../core/habitat/CameraInputMapper";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
 import type { OrbActivityRoutine, RoutineContext } from "./OrbActivityRoutine";
 
@@ -15,15 +15,14 @@ export class AskToPlayRoutine implements OrbActivityRoutine {
         ctx.navigator.setHopStyle("BOUNCE");
 
         const hab = ctx.snapshot.habitat;
-        const frontSpot = screenTapToFloorPoint(
+        const mapper = new CameraInputMapper();
+        const frontSpot = mapper.mapScreenTapToFloor(
             DISPLAY_WIDTH * 0.5,
             DISPLAY_HEIGHT * 0.68,
-            DISPLAY_WIDTH,
-            DISPLAY_HEIGHT,
             hab.cameraX,
             hab.cameraY,
-            0.8,
             hab.zoom,
+            0.8,
         );
         ctx.habitat?.setTarget({ gx: frontSpot.gx, gy: frontSpot.gy, gz: 0.65 }, 1.4);
         ctx.navigator.lookAt(0, -0.08);

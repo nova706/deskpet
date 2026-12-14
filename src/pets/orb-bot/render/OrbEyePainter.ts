@@ -1,4 +1,4 @@
-import type { OrbNavigator3D } from "./OrbNavigator3D";
+import type { OrbLocomotion } from "./OrbLocomotion";
 import type { OrbEyePose } from "./OrbPoseCatalog";
 
 export class OrbEyePainter {
@@ -13,7 +13,7 @@ export class OrbEyePainter {
         spinAxisAngle: number,
         blinkAmount: number,
         spinAngle = 0,
-        navigator?: OrbNavigator3D,
+        navigator?: OrbLocomotion,
     ): void {
         ctx.save();
         ctx.beginPath();
@@ -47,7 +47,7 @@ export class OrbEyePainter {
             const uy = projAlongSpin * sinAxis + projPerpSpin * cosAxis;
             const uz = cosTheta * cosPitch;
 
-            // Delegate 3D rolling projection to OrbNavigator3D
+            // Delegate 3D rolling projection to OrbLocomotion
             const projected = navigator ? navigator.project(ux, uy, uz) : { x: ux, y: uy, z: uz };
 
             // Backface cull when eye rotates behind the sphere

@@ -5,13 +5,22 @@ import type { HabitatController } from "../contracts/PetRenderer";
 import type { TriggerPayload } from "../contracts/Trigger";
 import type { CameraPanEvent } from "../models/TouchGestureRecognizer";
 import { GESTURE_TUNING } from "../models/TouchGestureRecognizer";
+import { CameraInputMapper } from "./CameraInputMapper";
 import { HabitatCamera } from "./HabitatCamera";
-import { HabitatPhysics } from "./HabitatPhysics";
-import { ISO_STAGE, isoToScreen, type IsoPoint } from "./IsoProjection";
+import { ISO_STAGE, isoLocal, isoToScreen, type IsoPoint } from "./IsoProjection";
+import { WorldPhysics3D } from "./WorldPhysics3D";
 
 export class HabitatViewport implements HabitatController {
-    readonly physics = new HabitatPhysics();
+    readonly physics = new WorldPhysics3D({
+        roomW: ISO_STAGE.GRID_W,
+        roomD: ISO_STAGE.GRID_D,
+        roomH: ISO_STAGE.WALL_HEIGHT,
+        frontPlaneSum: ISO_STAGE.FRONT_GLASS_SUM,
+        petRadius: 0.34 * ISO_STAGE.PET_SCALE,
+        defaultZoom: ISO_STAGE.DEFAULT_ZOOM,
+    });
     readonly camera = new HabitatCamera();
+    readonly inputMapper = new CameraInputMapper();
 
     setObstacles(boxes: readonly PropCollisionBox[]): void {
         this.physics.setObstacles(boxes);
@@ -48,14 +57,7 @@ export class HabitatViewport implements HabitatController {
     }
 
     applyCrashImpulse(payload: TriggerPayload): void {
-        const power = 2.4 + (payload.intensity ?? 0.7) * 2.0;
-        const dx = payload.dirX ?? 0;
-        const dy = payload.dirY ?? 0;
-        this.physics.applyImpulse({
-            vgx: (dx + dy) * 0.5 * power,
-            vgy: (dy - dx) * 0.5 * power,
-            vgz: (payload.dirZ ?? 0.4) * power * 0.6,
-        });
+        this.physics.applyImpulse(this.inputMapper.mapCrashImpulseToWorld(payload));
     }
 
     enrichTouchPayload(payload: TriggerPayload | null, touchX: number, touchY: number): TriggerPayload | null {
@@ -82,15 +84,14 @@ export class HabitatViewport implements HabitatController {
     }
 
     step(dtSec: number, accelX: number, accelY: number, accelZ: number, followPet: boolean): HabitatSnapshot {
-        this.physics.processAccelerometer(accelX, accelY, accelZ);
+        const force = this.inputMapper.mapAccelerometerToWorld(accelX, accelY, accelZ);
+        this.physics.applyImpulse({ vgx: force.fx, vgy: force.fy, vgz: force.fz }, force.magnitude);
         const base = this.physics.update(dtSec);
 
         if (followPet) {
-            const petWorldX = (base.gx - base.gy) * ISO_STAGE.TILE_HALF_W;
-            const petWorldY = (base.gx + base.gy) * ISO_STAGE.TILE_HALF_H - base.gz * ISO_STAGE.TILE_HALF_H * 2;
-            const petVelX = (base.vgx - base.vgy) * ISO_STAGE.TILE_HALF_W;
-            const petVelY = (base.vgx + base.vgy) * ISO_STAGE.TILE_HALF_H - base.vgz * ISO_STAGE.TILE_HALF_H * 2;
-            this.camera.update(dtSec, petWorldX, petWorldY, petVelX, petVelY, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+            const petWorld = isoLocal(base.gx, base.gy, base.gz);
+            const petVel = isoLocal(base.vgx, base.vgy, base.vgz);
+            this.camera.update(dtSec, petWorld.x, petWorld.y, petVel.x, petVel.y, DISPLAY_WIDTH, DISPLAY_HEIGHT);
         }
 
         return {

@@ -2,14 +2,14 @@ import type { EngineSnapshot } from "../../../../core/contracts/EngineSnapshot";
 import type { HabitatController } from "../../../../core/contracts/PetRenderer";
 import type { HabitatLayout } from "../../../../core/habitat/HabitatLayout";
 import type { ActivityChoreography } from "../../render/OrbActivityChoreographer";
-import type { OrbNavigator3D } from "../../render/OrbNavigator3D";
+import type { OrbLocomotion } from "../../render/OrbLocomotion";
 
 export interface RoutineContext {
     readonly dtSec: number;
     readonly phase: number;
     readonly vitality: number;
     readonly snapshot: EngineSnapshot;
-    readonly navigator: OrbNavigator3D;
+    readonly navigator: OrbLocomotion;
     readonly layout: HabitatLayout;
     readonly habitat?: HabitatController;
     isAtTarget: (threshold?: number) => boolean;

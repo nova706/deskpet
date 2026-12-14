@@ -1,3 +1,7 @@
+import { Emotion } from "../../../core/contracts/Emotion";
+import type { ResolvedSpot } from "../../../core/habitat/HabitatLayout";
+import type { RoutineContext } from "../activities/routines/OrbActivityRoutine";
+
 export interface ProjectedPoint {
     readonly x: number;
     readonly y: number;
@@ -11,14 +15,15 @@ export interface OrientationPose {
     readonly hopOffsetY: number;
 }
 
-export class OrbNavigator3D {
+export type HopStyle = "NONE" | "BOUNCE" | "STOMP";
+
+export class OrbLocomotion {
     private facingYaw = 0;
     private facingPitch = 0;
     private targetYaw = 0;
     private targetPitch = 0;
     private bankRoll = 0;
     private explicitLookActive = false;
-
 
     private rot: number[] = [
         1, 0, 0,
@@ -28,7 +33,8 @@ export class OrbNavigator3D {
 
     private currentRadius = 20;
     private continuousRoll = false;
-    private hopStyle: "NONE" | "BOUNCE" | "STOMP" = "NONE";
+    private hopStyle: HopStyle = "NONE";
+    private hopStyleOverride: HopStyle | null = null;
     private hopPhase = 0;
 
     private lastGameX = 0;
@@ -52,8 +58,30 @@ export class OrbNavigator3D {
         this.continuousRoll = enabled;
     }
 
-    setHopStyle(style: "NONE" | "BOUNCE" | "STOMP"): void {
-        this.hopStyle = style;
+    /** Optional routine override; pass null to derive hop gait automatically from Emotion. */
+    setHopStyle(style: HopStyle | null): void {
+        this.hopStyleOverride = style;
+    }
+
+    /** Derives default gait style directly from the pet's current Emotion. */
+    syncEmotionGait(emotion: Emotion): void {
+        if (this.hopStyleOverride !== null) {
+            this.hopStyle = this.hopStyleOverride;
+            return;
+        }
+        if (emotion === Emotion.MAD) {
+            this.hopStyle = "STOMP";
+        } else if (
+            emotion === Emotion.TIRED ||
+            emotion === Emotion.BORED ||
+            emotion === Emotion.PEACEFUL ||
+            emotion === Emotion.DESPAIR ||
+            emotion === Emotion.DISAPPOINTED
+        ) {
+            this.hopStyle = "NONE";
+        } else {
+            this.hopStyle = "BOUNCE";
+        }
     }
 
     lookAt(yaw: number, pitch: number): void {
@@ -78,10 +106,6 @@ export class OrbNavigator3D {
         };
     }
 
-    /**
-     * Updates orientation from isometric grid velocities (vgx, vgy).
-     * Screen lateral velocity = vgx - vgy; screen vertical depth velocity = (vgx + vgy) * 0.5.
-     */
     update(
         dtSec: number,
         vgx: number,
@@ -92,7 +116,6 @@ export class OrbNavigator3D {
         const screenVy = (vgx + vgy) * 0.5;
         const speed2D = Math.hypot(vgx, vgy);
 
-        // Auto-orient toward movement direction only when no explicit lookAt target is active
         if (!this.continuousRoll && !this.explicitLookActive && speed2D > 0.35) {
             const moveAngle = Math.atan2(screenVx, screenVy);
             this.targetYaw = Math.max(-1.25, Math.min(1.25, moveAngle * 0.65));
@@ -171,5 +194,96 @@ export class OrbNavigator3D {
             r20 * m[1] + r21 * m[4] + r22 * m[7],
             r20 * m[2] + r21 * m[5] + r22 * m[8],
         ];
+    }
+}
+
+export type DockingStage = "APPROACH" | "TURN_OUT" | "DOCK" | "ACTIVE";
+
+export interface DockingOptions {
+    readonly approachSpeed?: number;
+    readonly dockSpeed?: number;
+    readonly turnDurationSec?: number;
+    readonly onDocked?: () => void;
+}
+
+/**
+ * Reusable 3-stage APPROACH -> TURN_OUT -> DOCK -> ACTIVE sequencer for Orb Bot props.
+ */
+export class PropDockingSequencer {
+    private spot: ResolvedSpot | null = null;
+    private stage: DockingStage = "APPROACH";
+    private stageElapsedSec = 0;
+    private options: DockingOptions = {};
+
+    start(ctx: RoutineContext, spot: ResolvedSpot, options: DockingOptions = {}): void {
+        this.spot = spot;
+        this.stage = "APPROACH";
+        this.stageElapsedSec = 0;
+        this.options = options;
+
+        const speed = options.approachSpeed ?? 0.95;
+        if (spot.useStance.backIn) {
+            ctx.habitat?.setDockProp(null);
+            ctx.habitat?.setTarget(spot.inspectStance.position, speed);
+            ctx.navigator.lookAt(spot.inspectStance.yaw, spot.inspectStance.pitch);
+        } else {
+            ctx.habitat?.setDockProp(spot.prop ?? null);
+            ctx.habitat?.setTarget(spot.useStance.position, speed);
+            ctx.navigator.lookAt(spot.useStance.yaw, spot.useStance.pitch);
+        }
+    }
+
+    get isDocked(): boolean {
+        return this.stage === "ACTIVE";
+    }
+
+    get currentSpot(): ResolvedSpot | null {
+        return this.spot;
+    }
+
+    /** Advances docking state; returns true once the pet has reached ACTIVE docked state. */
+    update(ctx: RoutineContext): boolean {
+        if (!this.spot) return false;
+        if (this.stage === "ACTIVE") return true;
+
+        this.stageElapsedSec += ctx.dtSec;
+
+        if (this.stage === "APPROACH") {
+            const thresh = this.spot.useStance.backIn ? 0.25 : 0.22;
+            if (ctx.isAtTarget(thresh) || this.stageElapsedSec > 2.6) {
+                if (this.spot.useStance.backIn) {
+                    this.stage = "TURN_OUT";
+                    this.stageElapsedSec = 0;
+                    ctx.navigator.lookAt(this.spot.useStance.yaw, this.spot.useStance.pitch);
+                } else {
+                    this.finishDocking();
+                }
+            }
+            return this.isDocked;
+        }
+
+        if (this.stage === "TURN_OUT") {
+            if (this.stageElapsedSec >= (this.options.turnDurationSec ?? 0.28)) {
+                this.stage = "DOCK";
+                this.stageElapsedSec = 0;
+                ctx.habitat?.setDockProp(this.spot.prop ?? null);
+                ctx.habitat?.setTarget(this.spot.useStance.position, this.options.dockSpeed ?? 0.65);
+            }
+            return false;
+        }
+
+        if (this.stage === "DOCK") {
+            if (ctx.isAtTarget(0.16) || this.stageElapsedSec > 1.8) {
+                this.finishDocking();
+            }
+        }
+
+        return this.isDocked;
+    }
+
+    private finishDocking(): void {
+        this.stage = "ACTIVE";
+        this.stageElapsedSec = 0;
+        this.options.onDocked?.();
     }
 }

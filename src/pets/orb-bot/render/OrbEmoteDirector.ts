@@ -2,7 +2,7 @@ import { CoreActivity } from "../../../core/contracts/Activity";
 import { Emotion } from "../../../core/contracts/Emotion";
 import type { EngineSnapshot } from "../../../core/contracts/EngineSnapshot";
 import { Trigger, type TriggerPayload } from "../../../core/contracts/Trigger";
-import { OrbNavigator3D } from "./OrbNavigator3D";
+import { OrbLocomotion } from "./OrbLocomotion";
 import type { OrbEmoteType } from "./OrbPoseCatalog";
 
 type SpinKind = "YAW_LEFT" | "YAW_RIGHT" | "PITCH_UP" | "PITCH_DOWN";
@@ -74,7 +74,7 @@ export class OrbEmoteDirector {
         dtSec: number,
         snapshot: EngineSnapshot,
         isBracing: boolean,
-        navigator: OrbNavigator3D,
+        navigator: OrbLocomotion,
     ): OrbKinematics {
         const vitality = 0.35 + (snapshot.stats.energy / 100) * 0.8;
         const isSleeping = snapshot.activity.type === CoreActivity.SLEEPING;
@@ -107,7 +107,7 @@ export class OrbEmoteDirector {
             this.squash = 0.65 * vitality;
         }
 
-        // 2. Autonomous look-around & tap gaze routed through OrbNavigator3D when idle
+        // 2. Autonomous look-around & tap gaze routed through OrbLocomotion when idle
         this.tapGazeTimer = Math.max(0, this.tapGazeTimer - dtSec);
         const userControllingGaze =
             snapshot.touch.down || this.tapGazeTimer > 0 || Math.hypot(snapshot.gaze.x, snapshot.gaze.y) > 0.08;

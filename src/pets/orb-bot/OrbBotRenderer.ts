@@ -12,7 +12,7 @@ import { OrbBodyPainter } from "./render/OrbBodyPainter";
 import { OrbEmoteDirector, type OrbKinematics } from "./render/OrbEmoteDirector";
 import { OrbEyeController } from "./render/OrbEyeController";
 import { OrbEyePainter } from "./render/OrbEyePainter";
-import { OrbNavigator3D, type OrientationPose } from "./render/OrbNavigator3D";
+import { OrbLocomotion, type OrientationPose } from "./render/OrbLocomotion";
 import { OrbPinchSpring } from "./render/OrbPinchSpring";
 import type { OrbEyePose } from "./render/OrbPoseCatalog";
 import { HabitatShellDrawFn } from "../../core/habitat/IsoRoomPainter";
@@ -26,7 +26,7 @@ export class OrbBotRenderer implements PetRenderer {
     private readonly emoteDirector = new OrbEmoteDirector();
     private readonly activityChoreographer: OrbActivityChoreographer;
     private readonly labyrinthPainter = new LabyrinthPainter();
-    private readonly navigator = new OrbNavigator3D();
+    private readonly navigator = new OrbLocomotion();
     private timeOfDayOverride: number | null = null; 
 
     private obstaclesRegistered = false;

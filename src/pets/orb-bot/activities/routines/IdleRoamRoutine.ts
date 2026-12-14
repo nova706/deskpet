@@ -7,7 +7,6 @@ export class IdleRoamRoutine implements OrbActivityRoutine {
     private timer = 0;
 
     enter(ctx: RoutineContext): void {
-        ctx.navigator.setHopStyle("NONE");
         ctx.navigator.clearLookTarget();
         ctx.habitat?.setDockProp(null);
         this.pickNextWaypoint(ctx);

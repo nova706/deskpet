@@ -1,17 +1,24 @@
 import type { HabitatSnapshot } from "../contracts/EngineSnapshot";
 import type { PropCollisionBox } from "../contracts/HabitatProp";
-import { ISO_STAGE, type IsoPoint } from "./IsoProjection";
+import type { IsoPoint } from "./IsoProjection";
 
-export interface HabitatConfig {
+export interface WorldBounds3D {
+    readonly roomW: number;
+    readonly roomD: number;
+    readonly roomH: number;
+    readonly frontPlaneSum: number;
+    readonly petRadius: number;
+    readonly defaultZoom: number;
+}
+
+export interface WorldPhysicsConfig {
     springStiffness?: number;
     damping?: number;
     wallRestitution?: number;
-    accelSensitivity?: number;
-    gravityFilterAlpha?: number;
     wallMargin?: number;
 }
 
-export class HabitatPhysics {
+export class WorldPhysics3D {
     public position: IsoPoint = { gx: 3.5, gy: 3.5, gz: 0.65 };
     public velocity: { vgx: number; vgy: number; vgz: number } = { vgx: 0, vgy: 0, vgz: 0 };
     public target: IsoPoint = { gx: 3.5, gy: 3.5, gz: 0.65 };
@@ -23,22 +30,20 @@ export class HabitatPhysics {
     private exemptBox: PropCollisionBox | null = null;
     private exitingBox: PropCollisionBox | null = null;
 
-    private baselineGravity: { x: number; y: number; z: number } | null = null;
-    private lastImpulseMagnitude = 0;
-
+    private lastForceMagnitude = 0;
     private wallSquishX = 0;
     private wallSquishY = 0;
     private floorSquish = 0;
 
-    private readonly config: Required<HabitatConfig>;
+    private readonly bounds: WorldBounds3D;
+    private readonly config: Required<WorldPhysicsConfig>;
 
-    constructor(config: HabitatConfig = {}) {
+    constructor(bounds: WorldBounds3D, config: WorldPhysicsConfig = {}) {
+        this.bounds = bounds;
         this.config = {
             springStiffness: config.springStiffness ?? 16.0,
             damping: config.damping ?? 4.8,
             wallRestitution: config.wallRestitution ?? 0.42,
-            accelSensitivity: config.accelSensitivity ?? 3.2,
-            gravityFilterAlpha: config.gravityFilterAlpha ?? 0.08,
             wallMargin: config.wallMargin ?? 0.65,
         };
     }
@@ -49,7 +54,6 @@ export class HabitatPhysics {
 
     public setDockExemptBox(box: PropCollisionBox | null): void {
         if (box === null && this.exemptBox !== null) {
-            // Keep the box exempt until the pet finishes gliding cleanly out of its bounds
             this.exitingBox = this.exemptBox;
         } else if (box !== null) {
             this.exitingBox = null;
@@ -59,11 +63,11 @@ export class HabitatPhysics {
 
     public setTarget(target: Partial<IsoPoint>, speedMultiplier = 1.0): void {
         const m = this.config.wallMargin;
-        let gx = target.gx !== undefined ? this.clamp(target.gx, m, ISO_STAGE.GRID_W - m) : this.target.gx;
-        let gy = target.gy !== undefined ? this.clamp(target.gy, m, ISO_STAGE.GRID_D - m) : this.target.gy;
-        const gz = target.gz !== undefined ? this.clamp(target.gz, 0, ISO_STAGE.WALL_HEIGHT - 0.5) : this.target.gz;
+        let gx = target.gx !== undefined ? this.clamp(target.gx, m, this.bounds.roomW - m) : this.target.gx;
+        let gy = target.gy !== undefined ? this.clamp(target.gy, m, this.bounds.roomD - m) : this.target.gy;
+        const gz = target.gz !== undefined ? this.clamp(target.gz, 0, this.bounds.roomH - 0.5) : this.target.gz;
 
-        const maxSum = ISO_STAGE.FRONT_GLASS_SUM - 0.55;
+        const maxSum = this.bounds.frontPlaneSum - 0.55;
         if (gx + gy > maxSum) {
             const excess = (gx + gy - maxSum) * 0.5;
             gx = Math.max(m, gx - excess);
@@ -79,41 +83,11 @@ export class HabitatPhysics {
         this.isFreeFalling = free;
     }
 
-    public applyImpulse(impulse: { vgx: number; vgy: number; vgz: number }): void {
+    public applyImpulse(impulse: { vgx: number; vgy: number; vgz: number }, forceMagnitude = 0): void {
         this.velocity.vgx += impulse.vgx;
         this.velocity.vgy += impulse.vgy;
         this.velocity.vgz += impulse.vgz;
-    }
-
-    public processAccelerometer(rawX: number, rawY: number, rawZ: number): number {
-        if (this.baselineGravity === null) {
-            this.baselineGravity = { x: rawX, y: rawY, z: rawZ };
-            return 0;
-        }
-
-        const alpha = this.config.gravityFilterAlpha;
-        const deltaX = rawX - this.baselineGravity.x;
-        const deltaY = rawY - this.baselineGravity.y;
-        const deltaZ = rawZ - this.baselineGravity.z;
-
-        this.baselineGravity.x += deltaX * alpha;
-        this.baselineGravity.y += deltaY * alpha;
-        this.baselineGravity.z += deltaZ * alpha;
-
-        const deadzone = 0.05;
-        const fx = Math.abs(deltaX) > deadzone ? -deltaX : 0;
-        const fy = Math.abs(deltaY) > deadzone ? -deltaY : 0;
-        const fz = Math.abs(deltaZ) > deadzone ? -deltaZ : 0;
-
-        const sens = this.config.accelSensitivity;
-        const isoGx = (fx * 0.707 + fy * 0.707) * sens * 0.35;
-        const isoGy = (-fx * 0.707 + fy * 0.707) * sens * 0.35;
-        const isoGz = fz * sens * 0.30;
-
-        this.applyImpulse({ vgx: isoGx, vgy: isoGy, vgz: isoGz });
-
-        this.lastImpulseMagnitude = Math.hypot(fx, fy, fz);
-        return this.lastImpulseMagnitude;
+        this.lastForceMagnitude = forceMagnitude;
     }
 
     public update(dtSec: number): HabitatSnapshot {
@@ -144,7 +118,7 @@ export class HabitatPhysics {
         const squashY = 1 - this.wallSquishY + this.wallSquishX * 0.5 - this.floorSquish * 0.8;
 
         const speed = Math.hypot(this.velocity.vgx, this.velocity.vgy, this.velocity.vgz);
-        const isBracing = this.lastImpulseMagnitude > 0.55 || speed > 3.5;
+        const isBracing = this.lastForceMagnitude > 0.55 || speed > 3.5;
 
         return {
             gx: this.position.gx,
@@ -155,19 +129,18 @@ export class HabitatPhysics {
             vgz: this.velocity.vgz,
             cameraX: 0,
             cameraY: 0,
-            zoom: ISO_STAGE.DEFAULT_ZOOM,
+            zoom: this.bounds.defaultZoom,
             squashX,
             squashY,
             isBracing,
-            joltIntensity: this.lastImpulseMagnitude,
+            joltIntensity: this.lastForceMagnitude,
         };
     }
 
     private resolvePropCollisions(step: number): void {
-        const petR = 0.34 * ISO_STAGE.PET_SCALE;
+        const petR = this.bounds.petRadius;
         const { gx, gy, gz } = this.position;
 
-        // Clear exitingBox once the pet has cleanly left its footprint
         if (this.exitingBox && !this.overlapsBox(gx, gy, gz, petR, this.exitingBox)) {
             this.exitingBox = null;
         }
@@ -190,7 +163,6 @@ export class HabitatPhysics {
                     const nx = dx / dist;
                     const ny = dy / dist;
 
-                    // Soft velocity repulsion instead of hard position snapping
                     this.velocity.vgx += nx * overlap * 85 * step;
                     this.velocity.vgy += ny * overlap * 85 * step;
 
@@ -200,7 +172,6 @@ export class HabitatPhysics {
                         this.velocity.vgy -= ny * vn * 0.9;
                     }
                 } else {
-                    // Gently steer out toward the nearest face without teleporting
                     const dLeft = Math.abs(gx - box.minGx);
                     const dRight = Math.abs(box.maxGx - gx);
                     const dBack = Math.abs(gy - box.minGy);
@@ -235,9 +206,9 @@ export class HabitatPhysics {
 
     private resolveWallCollisions(step: number): void {
         const m = this.config.wallMargin;
-        const maxGx = ISO_STAGE.GRID_W - m;
-        const maxGy = ISO_STAGE.GRID_D - m;
-        const maxGz = ISO_STAGE.WALL_HEIGHT - 0.4;
+        const maxGx = this.bounds.roomW - m;
+        const maxGy = this.bounds.roomD - m;
+        const maxGz = this.bounds.roomH - 0.4;
         const bounce = this.config.wallRestitution;
         const decay = Math.exp(-step * 14);
 
@@ -269,7 +240,7 @@ export class HabitatPhysics {
             this.velocity.vgy = -Math.abs(this.velocity.vgy) * bounce;
         }
 
-        const maxSum = ISO_STAGE.FRONT_GLASS_SUM - 0.45;
+        const maxSum = this.bounds.frontPlaneSum - 0.45;
 
         if (gx + gy > maxSum) {
             const excess = (gx + gy - maxSum) * 0.5;
