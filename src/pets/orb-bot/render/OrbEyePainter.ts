@@ -1,5 +1,6 @@
 import type { OrbLocomotion } from "./OrbLocomotion";
 import type { OrbEyePose } from "./OrbPoseCatalog";
+import { projectOrbSpherePoint, type SphereRotationParams } from "./OrbSphereProjector";
 
 export class OrbEyePainter {
     private readonly eyeAzimuth = 0.4;
@@ -21,34 +22,18 @@ export class OrbEyePainter {
         ctx.clip();
 
         const effectiveTopLid = Math.max(pose.topLid, blinkAmount);
-        const cosPitch = Math.cos(pitch);
-        const sinPitch = Math.sin(pitch);
-        const cosAxis = Math.cos(spinAxisAngle);
-        const sinAxis = Math.sin(spinAxisAngle);
+        const rotParams: SphereRotationParams = { yaw, pitch, spinAngle, spinAxisAngle, navigator };
 
         for (const side of [-1, 1] as const) {
             const isLeft = side === -1;
-
             const baseTheta = side * this.eyeAzimuth;
-            const baseX = Math.sin(baseTheta);
-            const baseY = 0;
+            const unitPos = {
+                x: Math.sin(baseTheta),
+                y: 0,
+                z: Math.cos(baseTheta),
+            };
 
-            const alignedX = baseX * cosAxis + baseY * sinAxis;
-            const alignedY = -baseX * sinAxis + baseY * cosAxis;
-
-            const localTheta = Math.asin(Math.max(-1, Math.min(1, alignedX))) + yaw + spinAngle;
-            const cosTheta = Math.cos(localTheta);
-            const sinTheta = Math.sin(localTheta);
-
-            const projAlongSpin = sinTheta;
-            const projPerpSpin = alignedY * cosPitch + sinPitch;
-
-            const ux = projAlongSpin * cosAxis - projPerpSpin * sinAxis;
-            const uy = projAlongSpin * sinAxis + projPerpSpin * cosAxis;
-            const uz = cosTheta * cosPitch;
-
-            // Delegate 3D rolling projection to OrbLocomotion
-            const projected = navigator ? navigator.project(ux, uy, uz) : { x: ux, y: uy, z: uz };
+            const projected = projectOrbSpherePoint(unitPos, rotParams);
 
             // Backface cull when eye rotates behind the sphere
             if (projected.z <= 0.02) continue;

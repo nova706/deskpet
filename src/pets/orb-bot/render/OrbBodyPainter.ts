@@ -1,4 +1,5 @@
 import type { OrbLocomotion } from "./OrbLocomotion";
+import { projectOrbSpherePoint, type SpherePoint3D, type SphereRotationParams } from "./OrbSphereProjector";
 
 export interface OrbBodyRenderOptions {
     readonly radius: number;
@@ -11,16 +12,12 @@ export interface OrbBodyRenderOptions {
     readonly navigator: OrbLocomotion;
 }
 
-interface Vec3 {
-    readonly x: number;
-    readonly y: number;
-    readonly z: number;
-}
-
 export class OrbBodyPainter {
     draw(ctx: CanvasRenderingContext2D, opts: OrbBodyRenderOptions): void {
         const { radius, yaw, pitch, roll, spinAngle, spinAxisAngle, accentColor, navigator } = opts;
         if (radius <= 1) return;
+
+        const rotParams: SphereRotationParams = { yaw, pitch, spinAngle, spinAxisAngle, navigator };
 
         ctx.save();
         ctx.rotate(roll);
@@ -82,15 +79,11 @@ export class OrbBodyPainter {
         ctx.arc(0, 0, radius, 0, Math.PI * 2);
         ctx.fill();
 
-        // 3D Equatorial Chassis Seam (now rolls with navigator.project)
+        // 3D Equatorial Chassis Seam
         this.drawSurfaceArc(
             ctx,
             radius,
-            yaw,
-            pitch,
-            spinAngle,
-            spinAxisAngle,
-            navigator,
+            rotParams,
             (t) => {
                 const a = t * Math.PI * 2;
                 return { x: Math.cos(a), y: 0, z: Math.sin(a) };
@@ -100,8 +93,8 @@ export class OrbBodyPainter {
             "rgba(130, 168, 230, 0.18)",
         );
 
-        // Recessed Glossy Face Visor Plate (now rolls around the sphere with the eyes)
-        this.drawVisorPlate(ctx, radius, yaw, pitch, spinAngle, spinAxisAngle, navigator, accentColor);
+        // Recessed Glossy Face Visor Plate
+        this.drawVisorPlate(ctx, radius, rotParams, accentColor);
 
         ctx.strokeStyle = this.withAlpha(accentColor, 0.38);
         ctx.lineWidth = Math.max(1.4, radius * 0.045);
@@ -123,38 +116,45 @@ export class OrbBodyPainter {
     private drawVisorPlate(
         ctx: CanvasRenderingContext2D,
         radius: number,
-        yaw: number,
-        pitch: number,
-        spinAngle: number,
-        spinAxisAngle: number,
-        navigator: OrbLocomotion,
+        rotParams: SphereRotationParams,
         accentColor: string,
     ): void {
-        const steps = 40;
-        const pts: Vec3[] = [];
+        const steps = 48;
+        const pts: SpherePoint3D[] = [];
 
         for (let i = 0; i <= steps; i++) {
             const a = (i / steps) * Math.PI * 2;
             const ux = Math.cos(a) * 0.78;
             const uy = Math.sin(a) * 0.58;
             const uz = Math.sqrt(Math.max(0.04, 1 - ux * ux - uy * uy));
-            pts.push(this.rotatePoint({ x: ux, y: uy, z: uz }, yaw, pitch, spinAngle, spinAxisAngle, navigator));
+            pts.push(projectOrbSpherePoint({ x: ux, y: uy, z: uz }, rotParams));
         }
 
-        // Skip drawing if the visor has rolled entirely onto the back hemisphere
-        const maxZ = Math.max(...pts.map((p) => p.z));
-        if (maxZ < 0.02) return;
+        // Cull once the visor center/front is mostly turned away
+        const frontCount = pts.filter((p) => p.z > 0.05).length;
+        if (frontCount < 4) return;
+
+        // Compute projected center of the visor so back-hemisphere points collapse cleanly
+        // along the visible horizon chord rather than wrapping across the sphere
+        const center = projectOrbSpherePoint({ x: 0, y: 0, z: 1 }, rotParams);
+        if (center.z < -0.35) return;
 
         ctx.save();
         ctx.beginPath();
         pts.forEach((p, idx) => {
-            // Clamp points wrapping onto the back hemisphere to the sphere's silhouette edge
             let sx = p.x;
             let sy = p.y;
             if (p.z < 0) {
-                const len = Math.hypot(sx, sy) || 1;
-                sx /= len;
-                sy /= len;
+                // Project onto the horizon plane (z = 0) along the vector from center -> p
+                const dz = center.z - p.z;
+                const t = dz > 0.001 ? Math.max(0, Math.min(1, center.z / dz)) : 0;
+                sx = center.x + (p.x - center.x) * t;
+                sy = center.y + (p.y - center.y) * t;
+                const len = Math.hypot(sx, sy);
+                if (len > 1) {
+                    sx /= len;
+                    sy /= len;
+                }
             }
             if (idx === 0) ctx.moveTo(sx * radius, sy * radius);
             else ctx.lineTo(sx * radius, sy * radius);
@@ -184,12 +184,8 @@ export class OrbBodyPainter {
     private drawSurfaceArc(
         ctx: CanvasRenderingContext2D,
         radius: number,
-        yaw: number,
-        pitch: number,
-        spinAngle: number,
-        spinAxisAngle: number,
-        navigator: OrbLocomotion,
-        curveFn: (t: number) => Vec3,
+        rotParams: SphereRotationParams,
+        curveFn: (t: number) => SpherePoint3D,
         grooveColor: string,
         lineWidth: number,
         highlightColor?: string,
@@ -197,17 +193,13 @@ export class OrbBodyPainter {
         ctx.save();
         ctx.lineCap = "round";
 
-        this.strokeProjectedPass(ctx, radius, yaw, pitch, spinAngle, spinAxisAngle, navigator, curveFn, 0, grooveColor, lineWidth);
+        this.strokeProjectedPass(ctx, radius, rotParams, curveFn, 0, grooveColor, lineWidth);
 
         if (highlightColor) {
             this.strokeProjectedPass(
                 ctx,
                 radius,
-                yaw,
-                pitch,
-                spinAngle,
-                spinAxisAngle,
-                navigator,
+                rotParams,
                 curveFn,
                 1.1,
                 highlightColor,
@@ -221,12 +213,8 @@ export class OrbBodyPainter {
     private strokeProjectedPass(
         ctx: CanvasRenderingContext2D,
         radius: number,
-        yaw: number,
-        pitch: number,
-        spinAngle: number,
-        spinAxisAngle: number,
-        navigator: OrbLocomotion,
-        curveFn: (t: number) => Vec3,
+        rotParams: SphereRotationParams,
+        curveFn: (t: number) => SpherePoint3D,
         offsetY: number,
         color: string,
         width: number,
@@ -239,7 +227,7 @@ export class OrbBodyPainter {
 
         for (let i = 0; i <= steps; i++) {
             const raw = curveFn(i / steps);
-            const p = this.rotatePoint(raw, yaw, pitch, spinAngle, spinAxisAngle, navigator);
+            const p = projectOrbSpherePoint(raw, rotParams);
             if (p.z >= -0.02) {
                 const sx = p.x * radius;
                 const sy = p.y * radius + offsetY;
@@ -254,43 +242,6 @@ export class OrbBodyPainter {
             }
         }
         ctx.stroke();
-    }
-
-    private rotatePoint(
-        v: Vec3,
-        yaw: number,
-        pitch: number,
-        spinAngle: number,
-        spinAxisAngle: number,
-        navigator: OrbLocomotion,
-    ): Vec3 {
-        const cosAxis = Math.cos(spinAxisAngle);
-        const sinAxis = Math.sin(spinAxisAngle);
-        const cosPitch = Math.cos(pitch);
-        const sinPitch = Math.sin(pitch);
-
-        // 1. Align point into the swipe-direction frame (identical to OrbEyePainter)
-        const alignedX = v.x * cosAxis + v.y * sinAxis;
-        const alignedY = -v.x * sinAxis + v.y * cosAxis;
-
-        // 2. Apply yaw + swipe spinAngle around the aligned meridian, preserving original z-hemisphere
-        const baseTheta = Math.atan2(alignedX, v.z);
-        const localTheta = baseTheta + yaw + spinAngle;
-        const ringScale = Math.hypot(alignedX, v.z);
-
-        const projAlongSpin = Math.sin(localTheta) * ringScale;
-        const tiltedZ = Math.cos(localTheta) * ringScale;
-
-        // 3. Apply pitch tilt
-        const projPerpSpin = alignedY * cosPitch + tiltedZ * sinPitch;
-        const uz = tiltedZ * cosPitch - alignedY * sinPitch;
-
-        // 4. Un-rotate from swipe-direction frame back to orb space
-        const ux = projAlongSpin * cosAxis - projPerpSpin * sinAxis;
-        const uy = projAlongSpin * sinAxis + projPerpSpin * cosAxis;
-
-        // 5. Apply 3D rolling matrix used during the labyrinth mini-game
-        return navigator.project(ux, uy, uz);
     }
 
     private withAlpha(hexOrRgb: string, alpha: number): string {
