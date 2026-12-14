@@ -6,6 +6,7 @@ import {
     type PropInteractionView,
     type PropRenderContext,
 } from "../core/contracts/HabitatProp";
+import { drawIsoCylinder } from "../core/habitat/IsoCanvasHelper";
 import { ISO_STAGE } from "../core/habitat/IsoProjection";
 import type { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityChoreographer";
 
@@ -88,33 +89,14 @@ export class ChargerProp extends BaseHabitatProp<ActivityChoreography> {
         ctx.fill();
 
         // 2. Bottom Cylindrical Pedestal Base with Glowing Status Band
-        ctx.fillStyle = PROP_PALETTE.BODY_MID;
-        ctx.strokeStyle = PROP_PALETTE.STROKE;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.ellipse(0, -baseZ, rx + 4, ry + 2, 0, 0, Math.PI);
-        ctx.lineTo(-(rx + 4), 0);
-        ctx.ellipse(0, 0, rx + 4, ry + 2, 0, Math.PI, 0, true);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Glowing status strip along the front pedestal rim
-        ctx.save();
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 1.8;
-        ctx.globalAlpha = 0.65 + this.tapFlash * 0.35;
-        ctx.beginPath();
-        ctx.ellipse(0, -baseZ * 0.45, rx + 4.2, ry + 2.1, 0, Math.PI * 0.15, Math.PI * 0.85);
-        ctx.stroke();
-        ctx.restore();
-
-        // Top deck of bottom pedestal
-        ctx.fillStyle = PROP_PALETTE.BODY_LIGHT;
-        ctx.beginPath();
-        ctx.ellipse(0, -baseZ, rx + 4, ry + 2, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        drawIsoCylinder(ctx, rx + 4, 0, 0.18, {
+            top: PROP_PALETTE.BODY_LIGHT,
+            side: PROP_PALETTE.BODY_MID,
+            stroke: PROP_PALETTE.STROKE,
+            strokeWidth: 1.6,
+            rimColor: accent,
+            rimAlpha: 0.65 + this.tapFlash * 0.35,
+        });
 
         // Recessed induction core pad + glowing inner ring
         ctx.fillStyle = "#060c18";
@@ -131,7 +113,7 @@ export class ChargerProp extends BaseHabitatProp<ActivityChoreography> {
         ctx.ellipse(0, -baseZ, rx - 18, ry - 9, 0, 0, Math.PI * 2);
         ctx.stroke();
 
-        // 3. Translucent Cylindrical Glass Chamber + Core Plasma Beam (curved to match circular top & bottom caps)
+        // 3. Translucent Cylindrical Glass Chamber + Core Plasma Beam
         const beamRx = rx - 4;
         const beamRy = ry - 2;
         const pulse = (active ? 0.28 + 0.10 * Math.sin(timeSec * 2.8) : 0.12) + this.tapFlash * 0.28;
@@ -166,7 +148,6 @@ export class ChargerProp extends BaseHabitatProp<ActivityChoreography> {
             ctx.fillRect(sx, -topZ, 7, topZ - baseZ);
             ctx.strokeRect(sx, -topZ, 7, topZ - baseZ);
 
-            // Tech joint notches & mini LED pips on struts
             ctx.fillStyle = accent;
             for (const frac of [0.25, 0.5, 0.75]) {
                 const ny = -baseZ - (topZ - baseZ) * frac;
@@ -180,33 +161,15 @@ export class ChargerProp extends BaseHabitatProp<ActivityChoreography> {
 
         // 4. Top Cylindrical Emitter Cap with Detailed Induction Crown
         const capH = 14;
-        ctx.fillStyle = PROP_PALETTE.BODY_MID;
-        ctx.strokeStyle = PROP_PALETTE.STROKE;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.ellipse(0, -topZ - capH, rx + 5, ry + 2.5, 0, 0, Math.PI);
-        ctx.lineTo(-(rx + 5), -topZ);
-        ctx.ellipse(0, -topZ, rx + 5, ry + 2.5, 0, Math.PI, 0, true);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Glowing accent ring around the top cap rim
-        ctx.save();
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 1.6;
-        ctx.globalAlpha = 0.75 + this.tapFlash * 0.25;
-        ctx.beginPath();
-        ctx.ellipse(0, -topZ - capH * 0.45, rx + 5.2, ry + 2.6, 0, Math.PI * 0.12, Math.PI * 0.88);
-        ctx.stroke();
-        ctx.restore();
-
-        // Top deck surface
-        ctx.fillStyle = PROP_PALETTE.BODY_LIGHT;
-        ctx.beginPath();
-        ctx.ellipse(0, -topZ - capH, rx + 5, ry + 2.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        const capTopGridZ = 2.22 + capH / zPx;
+        drawIsoCylinder(ctx, rx + 5, 2.22, capTopGridZ, {
+            top: PROP_PALETTE.BODY_LIGHT,
+            side: PROP_PALETTE.BODY_MID,
+            stroke: PROP_PALETTE.STROKE,
+            strokeWidth: 1.6,
+            rimColor: accent,
+            rimAlpha: 0.75 + this.tapFlash * 0.25,
+        });
 
         // Recessed top emitter core + glowing ring + central lens
         ctx.fillStyle = "#070d1a";
@@ -217,7 +180,6 @@ export class ChargerProp extends BaseHabitatProp<ActivityChoreography> {
         ctx.fill();
         ctx.stroke();
 
-        // Radial cooling fins on top cap
         ctx.strokeStyle = PROP_PALETTE.STROKE;
         ctx.lineWidth = 1.2;
         for (const angle of [0.35, Math.PI - 0.35, Math.PI + 0.35, -0.35]) {
@@ -231,7 +193,6 @@ export class ChargerProp extends BaseHabitatProp<ActivityChoreography> {
             ctx.stroke();
         }
 
-        // Glowing center emitter core
         ctx.fillStyle = accent;
         ctx.beginPath();
         ctx.ellipse(0, -topZ - capH, 10, 5, 0, 0, Math.PI * 2);

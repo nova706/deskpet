@@ -1,4 +1,5 @@
 import { PROP_PALETTE, type PropRenderContext } from "../core/contracts/HabitatProp";
+import { applyWallShear } from "../core/habitat/IsoCanvasHelper";
 
 export interface TimeOfDayTheme {
     readonly skyTop: string;
@@ -137,7 +138,7 @@ export class CyberCityExteriorPainter implements ExteriorScenePainter {
 
         // Counter-shear locally so vertical building edges stand upright in screen space
         ctx.save();
-        ctx.transform(1, -0.5, 0, 1, 0, 140);
+        applyWallShear(ctx, "RIGHT", 0, 140);
 
         const parallax = renderCtx.cameraX * 0.12;
         this.drawDistantSkyline(ctx, viewH, parallax * 0.4, theme);

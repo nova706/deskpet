@@ -137,3 +137,13 @@ export function getIsoCameraBounds(
 
     return { minX, maxX, minY, maxY };
 }
+
+/**
+ * Converts local isometric grid offsets (dgx, dgy, dgz) to unzoomed canvas pixels.
+ */
+export function isoLocal(dgx: number, dgy: number, dgz = 0): ScreenPoint {
+    return {
+        x: (dgx - dgy) * ISO_STAGE.TILE_HALF_W,
+        y: (dgx + dgy) * ISO_STAGE.TILE_HALF_H - dgz * ISO_STAGE.TILE_HALF_H * 2,
+    };
+}

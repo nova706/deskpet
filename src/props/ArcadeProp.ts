@@ -6,8 +6,8 @@ import {
     type PropInteractionView,
     type PropRenderContext,
 } from "../core/contracts/HabitatProp";
-import { drawIsoBox, drawIsoDiamond } from "../core/habitat/IsoCanvasHelper";
-import { ISO_STAGE } from "../core/habitat/IsoProjection";
+import { drawIsoBox, drawIsoDiamond, drawIsoVerticalQuad, translateIso } from "../core/habitat/IsoCanvasHelper";
+import { isoLocal } from "../core/habitat/IsoProjection";
 import type { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityChoreographer";
 
 export class ArcadeProp extends BaseHabitatProp<ActivityChoreography> {
@@ -68,10 +68,6 @@ export class ArcadeProp extends BaseHabitatProp<ActivityChoreography> {
         _renderCtx: PropRenderContext,
     ): void {
         this.tapFlash = Math.max(0, this.tapFlash - 0.05);
-        const hw = ISO_STAGE.TILE_HALF_W;
-        const hh = ISO_STAGE.TILE_HALF_H;
-        const zPx = hh * 2;
-
         const highlight = isFocused || this.tapFlash > 0.15;
         const neon = highlight ? PROP_PALETTE.PINK : PROP_PALETTE.CYAN;
 
@@ -97,7 +93,7 @@ export class ArcadeProp extends BaseHabitatProp<ActivityChoreography> {
 
         // 3. Protruding Control Deck (z: 1.02 -> 1.18, jutting forward along +gx)
         ctx.save();
-        ctx.translate(0.14 * hw, 0.14 * hh - 1.02 * zPx);
+        translateIso(ctx, 0.14, 0.14, 1.02);
         drawIsoBox(ctx, 1.16, 0.96, 0.16, {
             top: PROP_PALETTE.BODY_LIGHT,
             left: PROP_PALETTE.BODY_MID,
@@ -106,9 +102,8 @@ export class ArcadeProp extends BaseHabitatProp<ActivityChoreography> {
             strokeWidth: 1.5,
         });
 
-        // Flush arcade buttons on the front-right edge of the control deck
-        const btn1 = { x: (0.44 - -0.22) * hw, y: (0.44 + -0.22) * hh - 0.16 * zPx };
-        const btn2 = { x: (0.50 - -0.05) * hw, y: (0.50 + -0.05) * hh - 0.16 * zPx };
+        const btn1 = isoLocal(0.44, -0.22, 0.16);
+        const btn2 = isoLocal(0.50, -0.05, 0.16);
 
         ctx.fillStyle = PROP_PALETTE.CYAN;
         ctx.beginPath();
@@ -123,7 +118,7 @@ export class ArcadeProp extends BaseHabitatProp<ActivityChoreography> {
 
         // 4. Upper Monitor Housing (z: 1.18 -> 1.98)
         ctx.save();
-        ctx.translate(-0.04 * hw, -0.04 * hh - 1.18 * zPx);
+        translateIso(ctx, -0.04, -0.04, 1.18);
         drawIsoBox(ctx, 0.82, 0.92, 0.80, {
             top: PROP_PALETTE.BODY_LIGHT,
             left: PROP_PALETTE.BODY_MID,
@@ -134,88 +129,68 @@ export class ArcadeProp extends BaseHabitatProp<ActivityChoreography> {
         ctx.restore();
 
         // 5. Animated Isometric CRT Screen on +gx front-right face (z: 1.26 -> 1.88)
-        const scrTL = { x: (0.38 - -0.34) * hw, y: (0.38 + -0.34) * hh - 1.88 * zPx };
-        const scrTR = { x: (0.38 - 0.34) * hw, y: (0.38 + 0.34) * hh - 1.88 * zPx };
-        const scrBR = { x: (0.38 - 0.34) * hw, y: (0.38 + 0.34) * hh - 1.26 * zPx };
-        const scrBL = { x: (0.38 - -0.34) * hw, y: (0.38 + -0.34) * hh - 1.26 * zPx };
+        drawIsoVerticalQuad(
+            ctx,
+            0.38, -0.34,
+            0.38, 0.34,
+            1.26, 1.88,
+            { fill: this.tapFlash > 0.05 ? "#132c57" : "#081730", stroke: neon, lineWidth: 1.4 },
+            (scrPt) => {
+                const drawIsoSprite = (u: number, v: number, du: number, dv: number, color: string) => {
+                    const p0 = scrPt(u - du * 0.5, v - dv * 0.5);
+                    const p1 = scrPt(u + du * 0.5, v - dv * 0.5);
+                    const p2 = scrPt(u + du * 0.5, v + dv * 0.5);
+                    const p3 = scrPt(u - du * 0.5, v + dv * 0.5);
+                    ctx.fillStyle = color;
+                    ctx.beginPath();
+                    ctx.moveTo(p0.x, p0.y);
+                    ctx.lineTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                    ctx.lineTo(p3.x, p3.y);
+                    ctx.closePath();
+                    ctx.fill();
+                };
 
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(scrTL.x, scrTL.y);
-        ctx.lineTo(scrTR.x, scrTR.y);
-        ctx.lineTo(scrBR.x, scrBR.y);
-        ctx.lineTo(scrBL.x, scrBL.y);
-        ctx.closePath();
-        ctx.fillStyle = this.tapFlash > 0.05 ? "#132c57" : "#081730";
-        ctx.fill();
-        ctx.strokeStyle = neon;
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-        ctx.clip();
+                ctx.strokeStyle = "rgba(56, 189, 248, 0.09)";
+                ctx.lineWidth = 1;
+                for (let row = 0.15; row < 1; row += 0.16) {
+                    const l = scrPt(0, row);
+                    const r = scrPt(1, row);
+                    ctx.beginPath();
+                    ctx.moveTo(l.x, l.y);
+                    ctx.lineTo(r.x, r.y);
+                    ctx.stroke();
+                }
 
-        const scrPt = (u: number, v: number) => ({
-            x: scrTL.x + (scrTR.x - scrTL.x) * u,
-            y: scrTL.y + (scrTR.y - scrTL.y) * u + (scrBL.y - scrTL.y) * v,
-        });
+                const shipU = 0.5 + Math.sin(timeSec * 3.4) * 0.28;
+                const invU = 0.5 + Math.cos(timeSec * 2.1) * 0.28;
+                const laserV = 0.72 - ((timeSec * 2.6) % 1) * 0.48;
 
-        const drawIsoSprite = (u: number, v: number, du: number, dv: number, color: string) => {
-            const p0 = scrPt(u - du * 0.5, v - dv * 0.5);
-            const p1 = scrPt(u + du * 0.5, v - dv * 0.5);
-            const p2 = scrPt(u + du * 0.5, v + dv * 0.5);
-            const p3 = scrPt(u - du * 0.5, v + dv * 0.5);
-            ctx.fillStyle = color;
-            ctx.beginPath();
-            ctx.moveTo(p0.x, p0.y);
-            ctx.lineTo(p1.x, p1.y);
-            ctx.lineTo(p2.x, p2.y);
-            ctx.lineTo(p3.x, p3.y);
-            ctx.closePath();
-            ctx.fill();
-        };
+                drawIsoSprite(invU, 0.24, 0.18, 0.09, PROP_PALETTE.PINK);
+                drawIsoSprite(invU - 0.11, 0.27, 0.05, 0.05, PROP_PALETTE.PINK);
+                drawIsoSprite(invU + 0.11, 0.27, 0.05, 0.05, PROP_PALETTE.PINK);
 
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.09)";
-        ctx.lineWidth = 1;
-        for (let row = 0.15; row < 1; row += 0.16) {
-            const l = scrPt(0, row);
-            const r = scrPt(1, row);
-            ctx.beginPath();
-            ctx.moveTo(l.x, l.y);
-            ctx.lineTo(r.x, r.y);
-            ctx.stroke();
-        }
+                drawIsoSprite(shipU, 0.82, 0.18, 0.08, PROP_PALETTE.CYAN);
+                drawIsoSprite(shipU, 0.75, 0.07, 0.06, PROP_PALETTE.CYAN);
+                drawIsoSprite(shipU, laserV, 0.04, 0.10, PROP_PALETTE.MINT);
 
-        const shipU = 0.5 + Math.sin(timeSec * 3.4) * 0.28;
-        const invU = 0.5 + Math.cos(timeSec * 2.1) * 0.28;
-        const laserV = 0.72 - ((timeSec * 2.6) % 1) * 0.48;
-
-        drawIsoSprite(invU, 0.24, 0.18, 0.09, PROP_PALETTE.PINK);
-        drawIsoSprite(invU - 0.11, 0.27, 0.05, 0.05, PROP_PALETTE.PINK);
-        drawIsoSprite(invU + 0.11, 0.27, 0.05, 0.05, PROP_PALETTE.PINK);
-
-        drawIsoSprite(shipU, 0.82, 0.18, 0.08, PROP_PALETTE.CYAN);
-        drawIsoSprite(shipU, 0.75, 0.07, 0.06, PROP_PALETTE.CYAN);
-
-        drawIsoSprite(shipU, laserV, 0.04, 0.10, PROP_PALETTE.MINT);
-
-        const g0 = scrPt(0.08, 0);
-        const g1 = scrPt(0.32, 0);
-        const g2 = scrPt(0.16, 1);
-        const g3 = scrPt(0.0, 1);
-        ctx.fillStyle = `rgba(255, 255, 255, ${0.06 + this.tapFlash * 0.12})`;
-        ctx.beginPath();
-        ctx.moveTo(g0.x, g0.y);
-        ctx.lineTo(g1.x, g1.y);
-        ctx.lineTo(g2.x, g2.y);
-        ctx.lineTo(g3.x, g3.y);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+                const g0 = scrPt(0.08, 0);
+                const g1 = scrPt(0.32, 0);
+                const g2 = scrPt(0.16, 1);
+                const g3 = scrPt(0.0, 1);
+                ctx.fillStyle = `rgba(255, 255, 255, ${0.06 + this.tapFlash * 0.12})`;
+                ctx.beginPath();
+                ctx.moveTo(g0.x, g0.y);
+                ctx.lineTo(g1.x, g1.y);
+                ctx.lineTo(g2.x, g2.y);
+                ctx.lineTo(g3.x, g3.y);
+                ctx.closePath();
+                ctx.fill();
+            },
+        );
 
         // 6. Joystick drawn AFTER monitor housing so it never gets occluded
-        const stickBase = {
-            x: (0.60 - 0.22) * hw,
-            y: (0.60 + 0.22) * hh - 1.18 * zPx,
-        };
+        const stickBase = isoLocal(0.60, 0.22, 1.18);
         const stickTilt = highlight ? Math.sin(timeSec * 9) * 3 : 0;
 
         ctx.fillStyle = "#090e18";
@@ -237,7 +212,7 @@ export class ArcadeProp extends BaseHabitatProp<ActivityChoreography> {
 
         // 7. Overhead Marquee Header Box (z: 1.98 -> 2.30)
         ctx.save();
-        ctx.translate(0.02 * hw, 0.02 * hh - 1.98 * zPx);
+        translateIso(ctx, 0.02, 0.02, 1.98);
         drawIsoBox(ctx, 0.94, 0.94, 0.32, {
             top: PROP_PALETTE.BODY_LIGHT,
             left: PROP_PALETTE.BODY_MID,
@@ -258,27 +233,18 @@ export class ArcadeProp extends BaseHabitatProp<ActivityChoreography> {
 
         const edgeX = 0.46;
         const edgeY = 0.46;
-        const pt = (gx: number, gy: number, gz: number) => ({
-            x: (gx - gy) * hw,
-            y: (gx + gy) * hh - gz * zPx,
-        });
-
-        const pTop = pt(edgeX + 0.03, edgeY, 2.30);
-        const pMid1 = pt(edgeX - 0.06, edgeY, 1.98);
-        const pMid2 = pt(edgeX - 0.06, edgeY, 1.18);
-        const pDeck = pt(edgeX + 0.26, edgeY, 1.18);
-        const pDeckBot = pt(edgeX + 0.26, edgeY, 1.02);
-        const pCorner = pt(edgeX, edgeY, 1.02);
-        const pBot = pt(edgeX, edgeY, 0);
+        const pts = [
+            isoLocal(edgeX + 0.03, edgeY, 2.30),
+            isoLocal(edgeX - 0.06, edgeY, 1.98),
+            isoLocal(edgeX - 0.06, edgeY, 1.18),
+            isoLocal(edgeX + 0.26, edgeY, 1.18),
+            isoLocal(edgeX + 0.26, edgeY, 1.02),
+            isoLocal(edgeX, edgeY, 1.02),
+            isoLocal(edgeX, edgeY, 0),
+        ];
 
         ctx.beginPath();
-        ctx.moveTo(pTop.x, pTop.y);
-        ctx.lineTo(pMid1.x, pMid1.y);
-        ctx.lineTo(pMid2.x, pMid2.y);
-        ctx.lineTo(pDeck.x, pDeck.y);
-        ctx.lineTo(pDeckBot.x, pDeckBot.y);
-        ctx.lineTo(pCorner.x, pCorner.y);
-        ctx.lineTo(pBot.x, pBot.y);
+        pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
         ctx.stroke();
         ctx.restore();
     }
@@ -292,31 +258,11 @@ export class ArcadeProp extends BaseHabitatProp<ActivityChoreography> {
         fill: string,
         stroke?: string,
     ): void {
-        const hw = ISO_STAGE.TILE_HALF_W;
-        const hh = ISO_STAGE.TILE_HALF_H;
-        const zPx = hh * 2;
         const hy = spanY * 0.5;
-        const p1 = { x: (gx - -hy) * hw, y: (gx + -hy) * hh - (gzBottom + heightZ) * zPx };
-        const p2 = { x: (gx - hy) * hw, y: (gx + hy) * hh - (gzBottom + heightZ) * zPx };
-        const p3 = { x: (gx - hy) * hw, y: (gx + hy) * hh - gzBottom * zPx };
-        const p4 = { x: (gx - -hy) * hw, y: (gx + -hy) * hh - gzBottom * zPx };
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(p1.x, p1.y);
-        ctx.lineTo(p2.x, p2.y);
-        ctx.lineTo(p3.x, p3.y);
-        ctx.lineTo(p4.x, p4.y);
-        ctx.closePath();
-        ctx.fillStyle = fill;
-        ctx.fill();
-
-        if (stroke) {
-            ctx.strokeStyle = stroke;
-            ctx.lineWidth = 1.2;
-            ctx.stroke();
-        }
-
-        ctx.restore();
+        drawIsoVerticalQuad(ctx, gx, -hy, gx, hy, gzBottom, gzBottom + heightZ, {
+            fill,
+            stroke,
+            lineWidth: 1.2,
+        });
     }
 }

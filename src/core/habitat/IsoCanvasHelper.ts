@@ -1,4 +1,4 @@
-import { ISO_STAGE } from "./IsoProjection";
+import { ISO_STAGE, isoLocal, type ScreenPoint } from "./IsoProjection";
 
 export interface IsoBoxColors {
     readonly top: string;
@@ -8,9 +8,39 @@ export interface IsoBoxColors {
     readonly strokeWidth?: number;
 }
 
+export interface IsoCylinderColors {
+    readonly top: string;
+    readonly side: string;
+    readonly stroke?: string;
+    readonly strokeWidth?: number;
+    readonly rimColor?: string;
+    readonly rimAlpha?: number;
+}
+
+export type IsoQuadUV = (u: number, v: number) => ScreenPoint;
+
+/**
+ * Translates the canvas context by a local isometric grid offset (dgx, dgy, dgz).
+ */
+export function translateIso(ctx: CanvasRenderingContext2D, dgx: number, dgy: number, dgz = 0): void {
+    const p = isoLocal(dgx, dgy, dgz);
+    ctx.translate(p.x, p.y);
+}
+
+/**
+ * Applies a 2:1 isometric wall shear transform ("LEFT" = +0.5 slope, "RIGHT" = -0.5 slope).
+ */
+export function applyWallShear(
+    ctx: CanvasRenderingContext2D,
+    side: "LEFT" | "RIGHT",
+    offsetX = 0,
+    offsetY = 0,
+): void {
+    ctx.transform(1, side === "LEFT" ? 0.5 : -0.5, 0, 1, offsetX, offsetY);
+}
+
 /**
  * Draws a true 2:1 isometric prism centered at bottom-center (0, 0) in unzoomed world pixels.
- * spanX extends along +gx (down-right), spanY extends along +gy (down-left), heightZ extends straight up.
  */
 export function drawIsoBox(
     ctx: CanvasRenderingContext2D,
@@ -19,28 +49,17 @@ export function drawIsoBox(
     heightZ: number,
     colors: IsoBoxColors,
 ): void {
-    const hw = ISO_STAGE.TILE_HALF_W;
-    const hh = ISO_STAGE.TILE_HALF_H;
-    const hPx = heightZ * hh * 2;
-
     const hx = spanX * 0.5;
     const hy = spanY * 0.5;
 
-    const iso = (gx: number, gy: number, zPx: number) => ({
-        x: (gx - gy) * hw,
-        y: (gx + gy) * hh - zPx,
-    });
+    const bRight = isoLocal(hx, -hy, 0);
+    const bFront = isoLocal(hx, hy, 0);
+    const bLeft = isoLocal(-hx, hy, 0);
 
-    // Bottom & top 4 corners
-    const bBack = iso(-hx, -hy, 0);
-    const bRight = iso(hx, -hy, 0);
-    const bFront = iso(hx, hy, 0);
-    const bLeft = iso(-hx, hy, 0);
-
-    const tBack = iso(-hx, -hy, hPx);
-    const tRight = iso(hx, -hy, hPx);
-    const tFront = iso(hx, hy, hPx);
-    const tLeft = iso(-hx, hy, hPx);
+    const tBack = isoLocal(-hx, -hy, heightZ);
+    const tRight = isoLocal(hx, -hy, heightZ);
+    const tFront = isoLocal(hx, hy, heightZ);
+    const tLeft = isoLocal(-hx, hy, heightZ);
 
     ctx.save();
     ctx.lineJoin = "round";
@@ -91,8 +110,6 @@ export function drawIsoBox(
         ctx.stroke();
     }
 
-    // Keep unused variable referenced cleanly
-    void bBack;
     ctx.restore();
 }
 
@@ -107,17 +124,19 @@ export function drawIsoDiamond(
     stroke?: string,
     strokeWidth = 1.5,
 ): void {
-    const hw = ISO_STAGE.TILE_HALF_W;
-    const hh = ISO_STAGE.TILE_HALF_H;
     const hx = spanX * 0.5;
     const hy = spanY * 0.5;
+    const p0 = isoLocal(-hx, -hy, 0);
+    const p1 = isoLocal(hx, -hy, 0);
+    const p2 = isoLocal(hx, hy, 0);
+    const p3 = isoLocal(-hx, hy, 0);
 
     ctx.save();
     ctx.beginPath();
-    ctx.moveTo((-hx - -hy) * hw, (-hx + -hy) * hh);
-    ctx.lineTo((hx - -hy) * hw, (hx + -hy) * hh);
-    ctx.lineTo((hx - hy) * hw, (hx + hy) * hh);
-    ctx.lineTo((-hx - hy) * hw, (-hx + hy) * hh);
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.lineTo(p3.x, p3.y);
     ctx.closePath();
 
     if (fill) {
@@ -128,6 +147,107 @@ export function drawIsoDiamond(
         ctx.strokeStyle = stroke;
         ctx.lineWidth = strokeWidth;
         ctx.stroke();
+    }
+    ctx.restore();
+}
+
+/**
+ * Draws a 2:1 isometric cylinder extending vertically from `zBottom` to `zTop` (in grid units).
+ */
+export function drawIsoCylinder(
+    ctx: CanvasRenderingContext2D,
+    radiusPx: number,
+    zBottom: number,
+    zTop: number,
+    colors: IsoCylinderColors,
+): void {
+    const zPx = ISO_STAGE.TILE_HALF_H * 2;
+    const rx = radiusPx;
+    const ry = radiusPx * 0.5;
+    const yBot = -zBottom * zPx;
+    const yTop = -zTop * zPx;
+
+    ctx.save();
+    ctx.fillStyle = colors.side;
+    if (colors.stroke) {
+        ctx.strokeStyle = colors.stroke;
+        ctx.lineWidth = colors.strokeWidth ?? 1.5;
+    }
+
+    // Side body
+    ctx.beginPath();
+    ctx.ellipse(0, yTop, rx, ry, 0, 0, Math.PI);
+    ctx.lineTo(-rx, yBot);
+    ctx.ellipse(0, yBot, rx, ry, 0, Math.PI, 0, true);
+    ctx.closePath();
+    ctx.fill();
+    if (colors.stroke) ctx.stroke();
+
+    // Optional front accent band
+    if (colors.rimColor) {
+        ctx.save();
+        ctx.strokeStyle = colors.rimColor;
+        ctx.lineWidth = 1.6;
+        ctx.globalAlpha = colors.rimAlpha ?? 0.7;
+        ctx.beginPath();
+        ctx.ellipse(0, (yBot + yTop) * 0.5, rx + 0.2, ry + 0.1, 0, Math.PI * 0.14, Math.PI * 0.86);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // Top cap
+    ctx.fillStyle = colors.top;
+    ctx.beginPath();
+    ctx.ellipse(0, yTop, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (colors.stroke) ctx.stroke();
+
+    ctx.restore();
+}
+
+/**
+ * Draws a vertical quad spanning (gx0, gy0) -> (gx1, gy1) from zBottom to zTop,
+ * optionally clipping and invoking `renderContent(uvToPx)` inside the quad.
+ */
+export function drawIsoVerticalQuad(
+    ctx: CanvasRenderingContext2D,
+    gx0: number,
+    gy0: number,
+    gx1: number,
+    gy1: number,
+    zBottom: number,
+    zTop: number,
+    style: { fill?: string; stroke?: string; lineWidth?: number },
+    renderContent?: (pt: IsoQuadUV) => void,
+): void {
+    const p0 = isoLocal(gx0, gy0, zTop);
+    const p1 = isoLocal(gx1, gy1, zTop);
+    const p2 = isoLocal(gx1, gy1, zBottom);
+    const p3 = isoLocal(gx0, gy0, zBottom);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.lineTo(p3.x, p3.y);
+    ctx.closePath();
+
+    if (style.fill) {
+        ctx.fillStyle = style.fill;
+        ctx.fill();
+    }
+    if (style.stroke) {
+        ctx.strokeStyle = style.stroke;
+        ctx.lineWidth = style.lineWidth ?? 1.3;
+        ctx.stroke();
+    }
+    if (renderContent) {
+        ctx.clip();
+        renderContent((u: number, v: number) => ({
+            x: p0.x + (p1.x - p0.x) * u,
+            y: p0.y + (p1.y - p0.y) * u + (p3.y - p0.y) * v,
+        }));
     }
     ctx.restore();
 }
@@ -151,14 +271,8 @@ export function drawIsoFaceInset(
         ventColor?: string;
     } = {},
 ): void {
-    const hw = ISO_STAGE.TILE_HALF_W;
-    const hh = ISO_STAGE.TILE_HALF_H;
-    const zPx = hh * 2;
-
     const pt = (u: number, gz: number) =>
-        face === "LEFT"
-            ? { x: (u - planeOffset) * hw, y: (u + planeOffset) * hh - gz * zPx }
-            : { x: (planeOffset - u) * hw, y: (planeOffset + u) * hh - gz * zPx };
+        face === "LEFT" ? isoLocal(u, planeOffset, gz) : isoLocal(planeOffset, u, gz);
 
     const p0 = pt(uMin, zMax);
     const p1 = pt(uMax, zMax);

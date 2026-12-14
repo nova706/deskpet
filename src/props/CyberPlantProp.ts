@@ -5,8 +5,8 @@ import {
     PropRenderContext, 
     PROP_PALETTE 
 } from "../core/contracts/HabitatProp";
-import { drawIsoDiamond, drawIsoBox } from "../core/habitat/IsoCanvasHelper";
-import { ISO_STAGE } from "../core/habitat/IsoProjection";
+import { drawIsoDiamond, drawIsoBox, translateIso } from "../core/habitat/IsoCanvasHelper";
+import { ISO_STAGE, isoLocal } from "../core/habitat/IsoProjection";
 import { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityChoreographer";
 
 export class CyberPlanterProp extends BaseHabitatProp<ActivityChoreography> {
@@ -62,18 +62,20 @@ export class CyberPlanterProp extends BaseHabitatProp<ActivityChoreography> {
         });
 
         // Glowing mint/cyan trim band around pot
-        const potRimY = -0.44 * zPx;
+        const rimL = isoLocal(-0.34, 0.34, 0.44);
+        const rimF = isoLocal(0.34, 0.34, 0.44);
+        const rimR = isoLocal(0.34, -0.34, 0.44);
         ctx.strokeStyle = isFocused || this.tapFlash > 0.1 ? PROP_PALETTE.MINT : "rgba(52, 211, 153, 0.55)";
         ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.moveTo(-0.34 * ISO_STAGE.TILE_HALF_W, potRimY);
-        ctx.lineTo(0, potRimY + 0.34 * ISO_STAGE.TILE_HALF_H);
-        ctx.lineTo(0.34 * ISO_STAGE.TILE_HALF_W, potRimY);
+        ctx.moveTo(rimL.x, rimL.y);
+        ctx.lineTo(rimF.x, rimF.y);
+        ctx.lineTo(rimR.x, rimR.y);
         ctx.stroke();
 
         // Dark soil bed on top
         ctx.save();
-        ctx.translate(0, -0.56 * zPx);
+        translateIso(ctx, 0, 0, 0.56);
         drawIsoDiamond(ctx, 0.54, 0.54, "#070c17");
         ctx.restore();
 

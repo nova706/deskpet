@@ -7,6 +7,7 @@ import {
     type PropInteractionView,
     type PropRenderContext,
 } from "../core/contracts/HabitatProp";
+import { applyWallShear } from "../core/habitat/IsoCanvasHelper";
 import type { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityChoreographer";
 import { CyberCityExteriorPainter, type ExteriorScenePainter } from "./CyberCityExteriorPainter";
 
@@ -139,7 +140,7 @@ export class WindowProp extends BaseHabitatProp<ActivityChoreography> {
         const targetH = 128;
 
         ctx.save();
-        ctx.transform(1, 0.5, 0, 1, 0, 0);
+        applyWallShear(ctx, "LEFT");
 
         this.drawFrame(ctx, targetW, targetH);
         this.drawExteriorThroughGlass(ctx, targetW, targetH, timeSec, renderCtx, tod);

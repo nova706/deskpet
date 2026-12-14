@@ -5,8 +5,8 @@ import {
     PROP_PALETTE, 
     PropRenderContext 
 } from "../core/contracts/HabitatProp";
-import { drawIsoBox } from "../core/habitat/IsoCanvasHelper";
-import { ISO_STAGE } from "../core/habitat/IsoProjection";
+import { applyWallShear, drawIsoBox, translateIso } from "../core/habitat/IsoCanvasHelper";
+import { ISO_STAGE, isoLocal } from "../core/habitat/IsoProjection";
 import { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityChoreographer";
 
 export class WallNeonBarProp extends BaseHabitatProp<ActivityChoreography> {
@@ -53,9 +53,7 @@ export class WallNeonBarProp extends BaseHabitatProp<ActivityChoreography> {
         _renderCtx: PropRenderContext,
     ): void {
         this.tapFlash = Math.max(0, this.tapFlash - 0.05);
-        const hw = ISO_STAGE.TILE_HALF_W;
-        const hh = ISO_STAGE.TILE_HALF_H;
-        const zPx = hh * 2;
+        const zPx = ISO_STAGE.TILE_HALF_H * 2;
 
         const flicker = 0.88 + 0.12 * Math.sin(timeSec * 3.1 + (this.wallSide === "LEFT" ? 0 : 1.7));
         const intensity = Math.min(1, (isFocused ? 1 : flicker) + this.tapFlash * 0.3);
@@ -66,11 +64,7 @@ export class WallNeonBarProp extends BaseHabitatProp<ActivityChoreography> {
 
         // 1. Soft Wall Ambient Light Wash Behind the Fixture
         ctx.save();
-        if (isLeft) {
-            ctx.transform(1, 0.5, 0, 1, 0, -0.12 * zPx);
-        } else {
-            ctx.transform(1, -0.5, 0, 1, 0, -0.12 * zPx);
-        }
+        applyWallShear(ctx, this.wallSide, 0, -0.12 * zPx);
         const wash = ctx.createRadialGradient(0, 0, 6, 0, 0, 74);
         wash.addColorStop(0, this.neonColor);
         wash.addColorStop(1, "rgba(0, 0, 0, 0)");
@@ -103,7 +97,7 @@ export class WallNeonBarProp extends BaseHabitatProp<ActivityChoreography> {
 
         for (const cap of capPositions) {
             ctx.save();
-            ctx.translate((cap.gx - cap.gy) * hw, (cap.gx + cap.gy) * hh - 0.02 * zPx);
+            translateIso(ctx, cap.gx, cap.gy, 0.02);
             drawIsoBox(ctx, isLeft ? 0.22 : 0.24, isLeft ? 0.24 : 0.22, 0.26, {
                 top: PROP_PALETTE.BODY_LIGHT,
                 left: PROP_PALETTE.BODY_MID,
@@ -115,12 +109,8 @@ export class WallNeonBarProp extends BaseHabitatProp<ActivityChoreography> {
         }
 
         // 4. Suspended 3D Neon Glass Tube & Glowing Core (offset forward from the backplate)
-        const tubeStart = isLeft
-            ? { x: (-0.58 - 0.14) * hw, y: (-0.58 + 0.14) * hh - 0.11 * zPx }
-            : { x: (0.14 - -0.58) * hw, y: (0.14 + -0.58) * hh - 0.11 * zPx };
-        const tubeEnd = isLeft
-            ? { x: (0.58 - 0.14) * hw, y: (0.58 + 0.14) * hh - 0.11 * zPx }
-            : { x: (0.14 - 0.58) * hw, y: (0.14 + 0.58) * hh - 0.11 * zPx };
+        const tubeStart = isLeft ? isoLocal(-0.58, 0.14, 0.11) : isoLocal(0.14, -0.58, 0.11);
+        const tubeEnd = isLeft ? isoLocal(0.58, 0.14, 0.11) : isoLocal(0.14, 0.58, 0.11);
 
         ctx.save();
         ctx.lineCap = "round";

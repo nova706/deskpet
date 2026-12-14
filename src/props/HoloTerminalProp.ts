@@ -6,7 +6,7 @@ import {
     type PropInteractionView,
     type PropRenderContext,
 } from "../core/contracts/HabitatProp";
-import { drawIsoBox, drawIsoDiamond } from "../core/habitat/IsoCanvasHelper";
+import { drawIsoBox, drawIsoDiamond, drawIsoVerticalQuad } from "../core/habitat/IsoCanvasHelper";
 import { ISO_STAGE } from "../core/habitat/IsoProjection";
 import type { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityChoreographer";
 
@@ -168,53 +168,15 @@ export class HoloTerminalProp extends BaseHabitatProp<ActivityChoreography> {
         isFocused: boolean,
         glassAlpha: number,
     ): void {
-        const hw = ISO_STAGE.TILE_HALF_W;
-        const hh = ISO_STAGE.TILE_HALF_H;
-        const zPx = hh * 2;
         const bobZ = Math.sin(timeSec * 2.2) * 0.04;
-
-        const drawPanel = (
-            gx0: number,
-            gy0: number,
-            gx1: number,
-            gy1: number,
-            zBot: number,
-            zTop: number,
-            renderContent: (
-                pt: (u: number, v: number) => { x: number; y: number },
-            ) => void,
-        ) => {
-            const p0 = { x: (gx0 - gy0) * hw, y: (gx0 + gy0) * hh - zTop * zPx };
-            const p1 = { x: (gx1 - gy1) * hw, y: (gx1 + gy1) * hh - zTop * zPx };
-            const p2 = { x: (gx1 - gy1) * hw, y: (gx1 + gy1) * hh - zBot * zPx };
-            const p3 = { x: (gx0 - gy0) * hw, y: (gx0 + gy0) * hh - zBot * zPx };
-
-            ctx.save();
-            ctx.beginPath();
-            ctx.moveTo(p0.x, p0.y);
-            ctx.lineTo(p1.x, p1.y);
-            ctx.lineTo(p2.x, p2.y);
-            ctx.lineTo(p3.x, p3.y);
-            ctx.closePath();
-
-            ctx.fillStyle = `rgba(10, 24, 46, ${glassAlpha})`;
-            ctx.fill();
-            ctx.strokeStyle =
-                isFocused || this.tapFlash > 0.15 ? PROP_PALETTE.CYAN : "rgba(56, 189, 248, 0.65)";
-            ctx.lineWidth = isFocused ? 1.8 : 1.4;
-            ctx.stroke();
-            ctx.clip();
-
-            const pt = (u: number, v: number) => ({
-                x: p0.x + (p1.x - p0.x) * u,
-                y: p0.y + (p1.y - p0.y) * u + (p3.y - p0.y) * v,
-            });
-            renderContent(pt);
-            ctx.restore();
+        const style = {
+            fill: `rgba(10, 24, 46, ${glassAlpha})`,
+            stroke: isFocused || this.tapFlash > 0.15 ? PROP_PALETTE.CYAN : "rgba(56, 189, 248, 0.65)",
+            lineWidth: isFocused ? 1.8 : 1.4,
         };
 
         // Left Front Wing Panel
-        drawPanel(-0.34, 0.96, 0.12, 0.72, 0.78 + bobZ, 1.38 + bobZ, (pt) => {
+        drawIsoVerticalQuad(ctx, -0.34, 0.96, 0.12, 0.72, 0.78 + bobZ, 1.38 + bobZ, style, (pt) => {
             for (let row = 0; row < 4; row++) {
                 const v = 0.22 + row * 0.18;
                 const w = 0.25 + 0.45 * Math.abs(Math.sin(timeSec * 2.4 + row * 1.3));
@@ -230,7 +192,7 @@ export class HoloTerminalProp extends BaseHabitatProp<ActivityChoreography> {
         });
 
         // Right Front Wing Panel
-        drawPanel(0.72, 0.12, 0.96, -0.34, 0.78 + bobZ, 1.38 + bobZ, (pt) => {
+        drawIsoVerticalQuad(ctx, 0.72, 0.12, 0.96, -0.34, 0.78 + bobZ, 1.38 + bobZ, style, (pt) => {
             for (let row = 0; row < 4; row++) {
                 const v = 0.22 + row * 0.18;
                 const w = 0.25 + 0.45 * Math.abs(Math.cos(timeSec * 2.2 + row * 1.1));
@@ -246,7 +208,7 @@ export class HoloTerminalProp extends BaseHabitatProp<ActivityChoreography> {
         });
 
         // Center Front Waveform Panel
-        drawPanel(0.20, 0.68, 0.68, 0.20, 0.68 + bobZ, 1.36 + bobZ, (pt) => {
+        drawIsoVerticalQuad(ctx, 0.20, 0.68, 0.68, 0.20, 0.68 + bobZ, 1.36 + bobZ, style, (pt) => {
             ctx.strokeStyle = this.tapFlash > 0.2 ? "#e0f2fe" : PROP_PALETTE.MINT;
             ctx.lineWidth = 1.6 + this.tapFlash * 0.6;
             ctx.beginPath();
