@@ -29,6 +29,10 @@ export class HabitatViewport implements HabitatController {
         this.physics.setTarget(target, speedMultiplier);
     }
 
+    snapToTarget(): void {
+        this.physics.snapToTarget();
+    }
+
     isAtTarget(threshold = 0.25): boolean {
         return this.physics.isAtTarget(threshold);
     }

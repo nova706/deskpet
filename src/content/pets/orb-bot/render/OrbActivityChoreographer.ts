@@ -29,6 +29,7 @@ export interface ActivityChoreography {
 export class OrbActivityChoreographer {
     private readonly routines = new Map<ActivityId, OrbActivityRoutine>();
     private readonly fallbackRoutine = new IdleRoamRoutine();
+    private isFirstFrame = true;
     private lastActivity: ActivityId = OrbActivity.NONE;
     private lastElapsedMs = 0;
     private phase = 0;
@@ -86,6 +87,14 @@ export class OrbActivityChoreographer {
             navigator.clearLookTarget();
             routine.enter?.(ctx);
         }
+
+        if (this.isFirstFrame) {
+            this.isFirstFrame = false;
+            habitat?.snapToTarget?.();
+            routine.update(ctx);
+            habitat?.snapToTarget?.();
+        }
+
         navigator.syncEmotionGait(snapshot.emotion);
 
         return routine.update(ctx);

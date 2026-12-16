@@ -16,10 +16,20 @@ export class WorldPhysics3D {
     private wallSquishY = 0;
     private floorSquish = 0;
 
-    constructor(private readonly grid: HabitatGrid = new HabitatGrid()) { }
+    constructor(private readonly grid: HabitatGrid = new HabitatGrid()) {
+        const start = this.grid.pickWalkableCell("ANY");
+        this.position = start;
+        this.target = start;
+    }
 
     public getGrid(): HabitatGrid {
         return this.grid;
+    }
+
+    public snapToTarget(): void {
+        this.position = { ...this.target };
+        this.velocity = { x: 0, y: 0, z: 0 };
+        this.waypoints = [];
     }
 
     public setTarget(target: Partial<Vec3>, speedMultiplier = 1.0): void {

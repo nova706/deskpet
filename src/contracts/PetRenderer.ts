@@ -12,6 +12,7 @@ interface PanGestureEvent {
 export interface HabitatController {
     setDockProp(prop: HabitatProp | null): void;
     setTarget(target: Partial<Vec3>, speedMultiplier?: number): void;
+    snapToTarget(): void;
     isAtTarget(threshold?: number): boolean;
     setFreeFloating(free: boolean): void;
     resumeAutoFollow?(): void;

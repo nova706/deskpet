@@ -18,6 +18,7 @@ import { PersistenceStore } from "./PersistenceStore";
 
 interface PersistedPetState {
     readonly version: 1;
+    readonly savedAtMs: number;
     readonly stats: Record<StatKey, number>;
 }
 
@@ -32,6 +33,7 @@ export class PetEngine {
     private readonly activityDirector: ActivityDirector;
 
     private readonly persistenceInterval: number = 60_000;
+    private readonly storageKey: string;
     private store?: PersistenceStore;
     private saveDirty: boolean = false;
     private saveTimerMs: number = 0;
@@ -51,15 +53,19 @@ export class PetEngine {
         activities: ActivityBehavior[] = [],
         habitatController: HabitatController,
         storage?: StorageHAL,
-        private storageKey = "pet_engine_state_v1",
+        storageKey = "pet_engine_state_v1",
     ) {
         this.activityDirector = new ActivityDirector(activities);
         this.viewport = habitatController;
+        this.storageKey = storageKey;
 
         if (storage) {
             this.store = new PersistenceStore(storage);
             this.restorePersistedState();
         }
+
+        this.emotions.resolve(this.stats.smooth, this.catalog, this.tuning);
+        this.startInitialActivity();
     }
 
     saveNow(): void {
@@ -68,6 +74,7 @@ export class PetEngine {
         this.saveTimerMs = 0;
         this.store.save<PersistedPetState>(this.storageKey, {
             version: 1,
+            savedAtMs: Date.now(),
             stats: this.stats.raw.toRecord(),
         });
     }
@@ -90,7 +97,33 @@ export class PetEngine {
                 this.stats.setStat(k as StatKey, v);
             }
         }
+
+        // Apply gentle, capped offline stat drift based on time away (1 hr away ≈ 5 min drift, capped at 12 hrs)
+        if (typeof saved.savedAtMs === "number" && saved.savedAtMs > 0) {
+            const awaySec = Math.max(0, Math.min(43_200, (Date.now() - saved.savedAtMs) / 1000));
+            const scaledSec = awaySec * 0.08;
+            if (scaledSec > 1) {
+                this.stats.update(
+                    scaledSec,
+                    scaledSec * 1000,
+                    this.lastBattery,
+                    this.lastCharging,
+                    CoreActivity.NONE,
+                    this.catalog,
+                    this.tuning,
+                    () => { },
+                );
+                for (const key of Object.keys(this.stats.raw.toRecord()) as StatKey[]) {
+                    this.stats.setStat(key, this.stats.raw[key]);
+                }
+            }
+        }
+
         this.saveDirty = false;
+    }
+
+    private startInitialActivity(): void {
+        this.activityDirector.update(Math.random() < 0.65 ? 30_000 : 0, this.stats.raw, this.buildActivityContext(), false);
     }
 
     getTuning(): PersonalityTuning {
