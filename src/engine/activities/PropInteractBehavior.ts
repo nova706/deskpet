@@ -21,7 +21,7 @@ export type PropFollowUpFn = (
 export class PropInteractBehavior extends BaseActivityBehavior {
     readonly id = CoreActivity.INTERACTING;
     readonly label = "Interacting";
-    protected override readonly defaultDurationRangeMs = [10_000, 60_000] as const;
+    protected override readonly defaultDurationRangeMs = [5_000, 30_000] as const;
 
     constructor(
         private readonly spotPicker: PropSpotPicker,
