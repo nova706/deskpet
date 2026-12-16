@@ -13,7 +13,6 @@ import type { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityCho
 
 export class BedProp extends BaseHabitatProp<ActivityChoreography> {
     readonly size: Vec3 = { x: 2, y: 2, z: 2 };
-    //override readonly frontSide: PropFrontSide = "LEFT";
     override readonly dockInside = true;
     override readonly useYaw = 0;
 
@@ -76,8 +75,8 @@ export class BedProp extends BaseHabitatProp<ActivityChoreography> {
 
         const padBlocks = 0.42;
         const padH = padBlocks * zPx;
-        const dishRx = 42;
-        const dishRy = 21;
+        const dishRx = 34;
+        const dishRy = 17;
 
         // 1. Soft Isometric Floor Shadow (2x2 block footprint)
         ctx.save();
@@ -158,9 +157,6 @@ export class BedProp extends BaseHabitatProp<ActivityChoreography> {
         const padH = 0.42 * zPx;
         const isSleeping = isFocused && renderCtx.activity === CoreActivity.SLEEPING;
         const active = isSleeping || isFocused || this.tapFlash > 0.05;
-
-        // Front Curved Stabilizer Bumper (draws in front of Orb Bot to cradle it inside the ring)
-        this.drawStabilizerArc(ctx, -padH - 3, 45, 22.5, false, active);
 
         if (!active) return;
 

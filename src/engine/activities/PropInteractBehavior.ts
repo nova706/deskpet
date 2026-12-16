@@ -21,7 +21,7 @@ export type PropFollowUpFn = (
 export class PropInteractBehavior extends BaseActivityBehavior {
     readonly id = CoreActivity.INTERACTING;
     readonly label = "Interacting";
-    protected override readonly defaultDurationRangeMs = [3000, 3000] as const;
+    protected override readonly defaultDurationRangeMs = [10_000, 60_000] as const;
 
     constructor(
         private readonly spotPicker: PropSpotPicker,
@@ -75,13 +75,15 @@ export class PropInteractBehavior extends BaseActivityBehavior {
 
         if (Math.random() > interestChance) return null;
 
-        return this.buildStepActivation(tappedSpot.key, tappedSpot.prop, 5200 + Math.random() * 2200, ctx);
+        const { durationMs } = super.createActivation(ctx);
+        return this.buildStepActivation(tappedSpot.key, tappedSpot.prop, durationMs, ctx);
     }
 
     override createActivation(ctx: ActivityContext): ActivityActivation {
         const spot = this.spotPicker.pickRandomProp();
         if (!spot) return super.createActivation(ctx);
-        return this.buildStepActivation(spot.key, spot.prop, 5500 + Math.random() * 2500, ctx);
+        const { durationMs } = super.createActivation(ctx);
+        return this.buildStepActivation(spot.key, spot.prop, durationMs, ctx);
     }
 
     onTick(dtSec: number, rawStats: MutableStatView): void {
