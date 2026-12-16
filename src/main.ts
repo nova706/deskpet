@@ -1,12 +1,12 @@
-import "./simulator/device.css";
-import { DISPLAY_HEIGHT, DISPLAY_WIDTH, type HardwareHAL } from "./core/contracts/HardwareHAL";
-import { PetEngine } from "./core/PetEngine";
-import { OrbBotCartridge } from "./pets/orb-bot/OrbBotCartridge";
-import { BrowserHal } from "./simulator/BrowserHal";
-import { DevLabPanel } from "./simulator/DevLabPanel";
-import { MobileDeviceHal } from "./simulator/MobileDeviceHal";
+import "./platform/device.css";
 import { registerSW } from "virtual:pwa-register";
-import { WakeLockManager } from "./simulator/WakeLockManager";
+import { OrbBotCartridge } from "./content/pets/orb-bot/OrbBotCartridge";
+import { DISPLAY_HEIGHT, DISPLAY_WIDTH, type HardwareHAL } from "./contracts/HardwareHAL";
+import { PetEngine } from "./engine/PetEngine";
+import { BrowserHal } from "./platform/BrowserHal";
+import { DevLabPanel } from "./platform/DevLabPanel";
+import { MobileDeviceHal } from "./platform/MobileDeviceHal";
+import { WakeLockManager } from "./platform/WakeLockManager";
 
 if ("serviceWorker" in navigator) {
     let refreshing = false;
@@ -63,36 +63,21 @@ function syncCanvasResolution(): CanvasTransform {
 window.addEventListener("resize", syncCanvasResolution);
 window.visualViewport?.addEventListener("resize", syncCanvasResolution);
 
-const cartridge = new OrbBotCartridge();
-const engine = new PetEngine(
-    cartridge.tuning,
-    cartridge.createGames(),
-    cartridge.createActivities?.() ?? [],
-);
-const renderer = cartridge.createRenderer();
-
 const isDevMode = new URLSearchParams(window.location.search).get("dev") === "1";
 
-let activeHal: HardwareHAL;
-let lab: DevLabPanel | null = null;
-let timeScale = 1;
+function createPlatformHal(): HardwareHAL {
+    if (isDevMode) {
+        const pwrBtn = document.querySelector<HTMLButtonElement>("#btn-pwr")!;
+        const bootBtn = document.querySelector<HTMLButtonElement>("#btn-boot")!;
+        const browserHal = new BrowserHal();
+        browserHal.bindCanvasAndKeys(canvas, pwrBtn, bootBtn);
+        return browserHal;
+    }
 
-if (isDevMode) {
-    const pwrBtn = document.querySelector<HTMLButtonElement>("#btn-pwr")!;
-    const bootBtn = document.querySelector<HTMLButtonElement>("#btn-boot")!;
-    const labRoot = document.querySelector<HTMLElement>("#lab")!;
-
-    const browserHal = new BrowserHal();
-    browserHal.bindCanvasAndKeys(canvas, pwrBtn, bootBtn);
-    activeHal = browserHal;
-    lab = new DevLabPanel(labRoot, browserHal, engine, renderer);
-} else {
     document.body.classList.add("phone-mode");
-
     const bezel = document.querySelector<HTMLElement>(".bezel")!;
     const mobileHal = new MobileDeviceHal();
     mobileHal.bindCanvas(canvas);
-    activeHal = mobileHal;
 
     const overlay = document.createElement("div");
     overlay.className = "sensor-overlay";
@@ -116,8 +101,25 @@ if (isDevMode) {
     overlay.querySelector(".sensor-wake-btn")!.addEventListener("click", () => wake(false));
     overlay.querySelector(".sensor-mic-btn")!.addEventListener("click", () => wake(true));
     bezel.appendChild(overlay);
+
+    return mobileHal;
 }
 
+const activeHal = createPlatformHal();
+const cartridge = new OrbBotCartridge();
+const engine = new PetEngine(
+    cartridge.tuning,
+    cartridge.createGames(),
+    cartridge.createActivities?.() ?? [],
+    cartridge.createViewport(),
+    activeHal.storage,
+);
+const renderer = cartridge.createRenderer();
+const lab = activeHal instanceof BrowserHal
+    ? new DevLabPanel(document.querySelector<HTMLElement>("#lab")!, activeHal, engine, renderer)
+    : null;
+
+window.addEventListener("pagehide", () => engine.saveNow());
 syncCanvasResolution();
 
 let lastWall = performance.now();
@@ -126,10 +128,7 @@ function frame(wall: number): void {
     const realDtMs = Math.min(50, wall - lastWall);
     lastWall = wall;
 
-    if (activeHal instanceof BrowserHal) {
-        timeScale = activeHal.timeScale;
-    }
-
+    const timeScale = activeHal instanceof BrowserHal ? activeHal.timeScale : 1;
     const scaledDtMs = realDtMs * timeScale;
     const snapshot = engine.tick(scaledDtMs, activeHal);
 
