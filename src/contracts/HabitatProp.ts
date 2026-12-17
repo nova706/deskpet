@@ -33,9 +33,9 @@ export interface AtmosphereLightSource {
 export interface FloorLightShaft {
     readonly startA: { readonly x: number; readonly y: number };
     readonly startB: { readonly x: number; readonly y: number };
-    readonly deltaX: number;
-    readonly deltaY: number;
+    readonly wallSide: "LEFT" | "RIGHT";
     readonly color: string;
+    readonly secondaryColor?: string;
     readonly alpha: number;
 }
 

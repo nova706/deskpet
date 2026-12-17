@@ -15,6 +15,20 @@ export class HabitatAtmospherePainter {
     private timeSec = 0;
     private readonly motes: DustMote[] = [];
 
+    private static readonly SUN_CONFIG = {
+        DAWN_START_HOUR: 5.5,
+        DAWN_END_HOUR: 7.5,
+        DUSK_START_HOUR: 17.5,
+        DUSK_END_HOUR: 19.5,
+        NOON_REACH_BLOCKS: 4.6,
+        HORIZON_EXTRA_REACH_BLOCKS: 5.8,
+        LOW_SUN_EXPONENT: 1.3,
+        MAX_SWEEP_RAD: 0.84,
+        MIN_WALL_INWARD_BLOCKS: 1.4,
+        NIGHT_REACH_BLOCKS: 2.4,
+        NIGHT_GLOW_COLOR: "rgba(56, 189, 248, 0.55)",
+    } as const;
+
     constructor() {
         for (let i = 0; i < ATMOSPHERE_CONFIG.DUST_COUNT; i++) {
             this.motes.push({
@@ -96,25 +110,50 @@ export class HabitatAtmospherePainter {
         cameraY: number,
         zoom: number,
         shafts: readonly FloorLightShaft[],
+        timeOfDay = 12,
     ): void {
         if (shafts.length === 0) return;
+
+        const cfg = HabitatAtmospherePainter.SUN_CONFIG;
+        const dawnBlend = this.smoothstep(cfg.DAWN_START_HOUR, cfg.DAWN_END_HOUR, timeOfDay);
+        const duskBlend = 1 - this.smoothstep(cfg.DUSK_START_HOUR, cfg.DUSK_END_HOUR, timeOfDay);
+        const daylightWeight = Math.min(dawnBlend, duskBlend);
+
+        const daySpanHours = cfg.DUSK_END_HOUR - cfg.DAWN_START_HOUR;
+        const dayT = Math.max(0, Math.min(1, (timeOfDay - cfg.DAWN_START_HOUR) / daySpanHours));
+        const lowSunFactor = Math.pow(Math.abs(dayT - 0.5) * 2, cfg.LOW_SUN_EXPONENT);
+        const dayReach = cfg.NOON_REACH_BLOCKS + lowSunFactor * cfg.HORIZON_EXTRA_REACH_BLOCKS;
+
+        const screenAngle = (dayT - 0.5) * cfg.MAX_SWEEP_RAD;
+        const sx = Math.sin(screenAngle);
+        const sy = Math.cos(screenAngle);
+        const sunVecX = (sy + sx) * 0.5 * dayReach;
+        const sunVecY = (sy - sx) * 0.5 * dayReach;
+
         ctx.save();
-        ctx.globalCompositeOperation = "lighter";
+        for (const shaft of shafts) {
+            const isRightWall = shaft.wallSide === "RIGHT";
+            const dayDeltaX = isRightWall ? Math.max(cfg.MIN_WALL_INWARD_BLOCKS, sunVecX) : sunVecX;
+            const dayDeltaY = !isRightWall ? Math.max(cfg.MIN_WALL_INWARD_BLOCKS, sunVecY) : sunVecY;
 
-        for (const s of shafts) {
-            if (s.alpha <= 0.005) continue;
-            const p0 = isoToScreen({ x: s.startA.x, y: s.startA.y, z: 0 }, width, height, cameraX, cameraY, zoom);
-            const p1 = isoToScreen({ x: s.startB.x, y: s.startB.y, z: 0 }, width, height, cameraX, cameraY, zoom);
-            const e0 = isoToScreen(
-                { x: s.startA.x + s.deltaX, y: s.startA.y + s.deltaY, z: 0 },
+            const nightDeltaX = isRightWall ? cfg.NIGHT_REACH_BLOCKS : 0;
+            const nightDeltaY = !isRightWall ? cfg.NIGHT_REACH_BLOCKS : 0;
+
+            const deltaX = nightDeltaX + (dayDeltaX - nightDeltaX) * daylightWeight;
+            const deltaY = nightDeltaY + (dayDeltaY - nightDeltaY) * daylightWeight;
+
+            const p0 = isoToScreen({ x: shaft.startA.x, y: shaft.startA.y, z: 0 }, width, height, cameraX, cameraY, zoom);
+            const p1 = isoToScreen({ x: shaft.startB.x, y: shaft.startB.y, z: 0 }, width, height, cameraX, cameraY, zoom);
+            const p2 = isoToScreen(
+                { x: shaft.startB.x + deltaX, y: shaft.startB.y + deltaY, z: 0 },
                 width,
                 height,
                 cameraX,
                 cameraY,
                 zoom,
             );
-            const e1 = isoToScreen(
-                { x: s.startB.x + s.deltaX, y: s.startB.y + s.deltaY, z: 0 },
+            const p3 = isoToScreen(
+                { x: shaft.startA.x + deltaX, y: shaft.startA.y + deltaY, z: 0 },
                 width,
                 height,
                 cameraX,
@@ -122,29 +161,42 @@ export class HabitatAtmospherePainter {
                 zoom,
             );
 
-            const midStartX = (p0.x + p1.x) * 0.5;
-            const midStartY = (p0.y + p1.y) * 0.5;
-            const midEndX = (e0.x + e1.x) * 0.5;
-            const midEndY = (e0.y + e1.y) * 0.5;
+            const startMidX = (p0.x + p1.x) * 0.5;
+            const startMidY = (p0.y + p1.y) * 0.5;
+            const endMidX = (p2.x + p3.x) * 0.5;
+            const endMidY = (p2.y + p3.y) * 0.5;
 
-            const grad = ctx.createLinearGradient(midStartX, midStartY, midEndX, midEndY);
-            const a0 = Math.min(255, Math.round(s.alpha * 255)).toString(16).padStart(2, "0");
-            const a1 = Math.min(255, Math.round(s.alpha * 0.35 * 255)).toString(16).padStart(2, "0");
-            grad.addColorStop(0, `${s.color}${a0}`);
-            grad.addColorStop(0.55, `${s.color}${a1}`);
-            grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-
-            ctx.fillStyle = grad;
             ctx.beginPath();
             ctx.moveTo(p0.x, p0.y);
             ctx.lineTo(p1.x, p1.y);
-            ctx.lineTo(e1.x, e1.y);
-            ctx.lineTo(e0.x, e0.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.lineTo(p3.x, p3.y);
             ctx.closePath();
-            ctx.fill();
-        }
 
+            if (daylightWeight < 0.99) {
+                const nightGrad = ctx.createLinearGradient(startMidX, startMidY, endMidX, endMidY);
+                nightGrad.addColorStop(0, cfg.NIGHT_GLOW_COLOR);
+                nightGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+                ctx.globalAlpha = shaft.alpha * (1 - daylightWeight);
+                ctx.fillStyle = nightGrad;
+                ctx.fill();
+            }
+
+            if (daylightWeight > 0.01) {
+                const dayGrad = ctx.createLinearGradient(startMidX, startMidY, endMidX, endMidY);
+                dayGrad.addColorStop(0, shaft.color);
+                dayGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+                ctx.globalAlpha = shaft.alpha * daylightWeight;
+                ctx.fillStyle = dayGrad;
+                ctx.fill();
+            }
+        }
         ctx.restore();
+    }
+
+    private smoothstep(edge0: number, edge1: number, x: number): number {
+        const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+        return t * t * (3 - 2 * t);
     }
 
     drawDustMotes(

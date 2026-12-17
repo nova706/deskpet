@@ -155,6 +155,7 @@ export class HabitatStageRenderer {
             hab.cameraY,
             hab.zoom,
             this.propPainter.collectFloorLightShafts(propCtx),
+            propCtx.timeOfDay
         );
 
         this.propPainter.drawBehindPet(ctx, propCtx, petDepth);

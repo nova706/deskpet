@@ -70,10 +70,10 @@ export class ArcadeProp extends BaseHabitatProp<ActivityChoreography> {
         this.drawFrontRightPanel(ctx, 0.73, 1.25, 0.13, 0.34, PROP_PALETTE.AMBER);
         this.drawFrontRightPanel(ctx, 0.73, 1.75, 0.13, 0.34, PROP_PALETTE.AMBER);
 
-        // 3. Protruding Control Deck (z: 2.9 -> 3.35 blocks)
+        // 3. Protruding Control Deck (z: 2.9 -> 3.35 blocks, centered on y = 0)
         ctx.save();
-        translateIso(ctx, 0.22, 0.22, 2.9);
-        drawIsoBox(ctx, 1.80, 1.50, 0.45, {
+        translateIso(ctx, 0.22, 0, 2.9);
+        drawIsoBox(ctx, 1.80, 1.48, 0.45, {
             top: PROP_PALETTE.BODY_LIGHT,
             left: PROP_PALETTE.BODY_MID,
             right: PROP_PALETTE.BODY_DARK,

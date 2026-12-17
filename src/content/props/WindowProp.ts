@@ -119,7 +119,6 @@ export class WindowProp extends BaseHabitatProp<ActivityChoreography> {
     getFloorLightShafts(_timeSec: number, renderCtx: PropRenderContext): readonly FloorLightShaft[] {
         const tod = this.exteriorPainter.resolveTheme(renderCtx.timeOfDay);
         const alpha = Math.min(0.42, tod.beamAlpha + this.tapFlash * 0.14);
-        const sunSkew = Math.cos(((renderCtx.timeOfDay - 12) / 12) * Math.PI) * 0.63;
         const center = this.getWorldCenter();
 
         const halfSpan = 3.5;
@@ -129,16 +128,16 @@ export class WindowProp extends BaseHabitatProp<ActivityChoreography> {
             { u0: 0.36, u1: 0.92 },
         ];
 
-        return paneIntervals.map(({ u0, u1 }, idx) => ({
+        return paneIntervals.map(({ u0, u1 }) => ({
             startA: this.flipped
                 ? { x: center.x + u0 * halfSpan, y: 0.12 }
                 : { x: 0.12, y: center.y + u0 * halfSpan },
             startB: this.flipped
                 ? { x: center.x + u1 * halfSpan, y: 0.12 }
                 : { x: 0.12, y: center.y + u1 * halfSpan },
-            deltaX: this.flipped ? sunSkew : 6.45,
-            deltaY: this.flipped ? 6.45 : sunSkew,
-            color: idx === 1 ? tod.beamSecondary : tod.beamPrimary,
+            wallSide: this.flipped ? "LEFT" : "RIGHT",
+            color: tod.beamPrimary,
+            secondaryColor: tod.beamSecondary,
             alpha,
         }));
     }
