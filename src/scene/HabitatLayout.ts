@@ -1,7 +1,7 @@
-import { SerializedPropPlacement } from "../contracts/Grid3D";
+import { PropMount, SerializedPropPlacement, Vec3 } from "../contracts/Grid3D";
 import type { HabitatProp, PropConstructor, PropStance } from "../contracts/HabitatProp";
-import { HabitatThemePalette } from "../contracts/HabitatTheme";
-import { HabitatGrid, type SpotZone } from "../engine/HabitatGrid";
+import type { ExteriorScenePainter, HabitatEnvironmentMode, HabitatThemePalette } from "../contracts/HabitatTheme";
+import { HabitatGrid, PlacementValidation, type SpotZone } from "../engine/HabitatGrid";
 import { HabitatShellDrawFn } from "./HabitatStageRenderer";
 
 export interface ResolvedSpot {
@@ -14,18 +14,34 @@ export interface ResolvedSpot {
 
 export interface HabitatDefinition {
     readonly id: string;
+    readonly environmentMode: HabitatEnvironmentMode;
+    readonly exteriorPainter: ExteriorScenePainter<CanvasRenderingContext2D>;
     readonly theme: HabitatThemePalette;
     readonly props: readonly HabitatProp[];
     readonly layout: HabitatLayout;
     readonly drawShell?: HabitatShellDrawFn;
 }
 
+export type HabitatLayoutListener = (props: readonly HabitatProp[]) => void;
+
 export class HabitatLayout {
     readonly grid = new HabitatGrid();
     private readonly propSpots: ResolvedSpot[] = [];
+    private readonly listeners = new Set<HabitatLayoutListener>();
 
-    constructor(private readonly props: readonly HabitatProp[] = []) {
+    constructor(private readonly props: HabitatProp[] = []) {
         this.rebuildGrid();
+    }
+
+    subscribe(listener: HabitatLayoutListener): () => void {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    }
+
+    private notifyChanged(): void {
+        for (const listener of this.listeners) {
+            listener(this.props);
+        }
     }
 
     serialize(): SerializedPropPlacement[] {
@@ -47,9 +63,80 @@ export class HabitatLayout {
             if (prop) rebuilt.push(prop);
         }
         if (rebuilt.length > 0) {
-            (this.props as HabitatProp[]).splice(0, this.props.length, ...rebuilt);
-            this.rebuildGrid();
+            this.replaceProps(rebuilt);
         }
+    }
+
+    replaceProps(nextProps: readonly HabitatProp[]): void {
+        this.props.splice(0, this.props.length, ...nextProps);
+        this.rebuildGrid();
+        this.notifyChanged();
+    }
+
+    /**
+     * Validates placing `candidate` at `targetPos` (with optional flipped override)
+     * by building a temporary grid excluding `ignoreProp`.
+     */
+    validatePlacement(
+        candidate: { readonly size: Vec3; readonly mount: PropMount; readonly solid: boolean },
+        targetPos: Vec3,
+        flipped: boolean,
+        ignoreProp?: HabitatProp,
+    ): PlacementValidation {
+        const tempGrid = new HabitatGrid();
+        for (const existing of this.props) {
+            if (existing === ignoreProp) continue;
+            tempGrid.place(existing.position, existing.getEffectiveSize(), existing.mount, existing.solid);
+        }
+        const effectiveSize: Vec3 = flipped
+            ? { x: candidate.size.y, y: candidate.size.x, z: candidate.size.z }
+            : candidate.size;
+        return tempGrid.validatePlacement(targetPos, effectiveSize, candidate.mount, candidate.solid);
+    }
+
+    addProp(prop: HabitatProp): boolean {
+        const check = this.validatePlacement(prop, prop.position, prop.flipped);
+        if (!check.valid) return false;
+        prop.setGridOrigin?.(check.snappedOrigin);
+        this.props.push(prop);
+        this.rebuildGrid();
+        this.notifyChanged();
+        return true;
+    }
+
+    removeProp(prop: HabitatProp): boolean {
+        const idx = this.props.indexOf(prop);
+        if (idx === -1) return false;
+        this.props.splice(idx, 1);
+        this.rebuildGrid();
+        this.notifyChanged();
+        return true;
+    }
+
+    moveProp(prop: HabitatProp, targetPos: Vec3): boolean {
+        if (!this.props.includes(prop)) return false;
+        const check = this.validatePlacement(prop, targetPos, prop.flipped, prop);
+        if (!check.valid) return false;
+        prop.setGridOrigin?.(check.snappedOrigin);
+        this.rebuildGrid();
+        this.notifyChanged();
+        return true;
+    }
+
+    flipProp(prop: HabitatProp): boolean {
+        if (!this.props.includes(prop)) return false;
+        const mutable = prop as HabitatProp & { setFlipped?: (f: boolean) => void };
+        if (!mutable.setFlipped) return false;
+
+        const nextFlipped = !prop.flipped;
+        const check = this.validatePlacement(prop, prop.position, nextFlipped, prop);
+        if (!check.valid) return false;
+
+        mutable.setFlipped(nextFlipped);
+        prop.setGridOrigin?.(check.snappedOrigin);
+        this.rebuildGrid();
+        this.notifyChanged();
+        return true;
     }
 
     rebuildGrid(): void {
@@ -122,7 +209,7 @@ export class HabitatLayout {
             excludeKey && this.propSpots.length > 1
                 ? this.propSpots.filter((s) => s.key !== excludeKey)
                 : this.propSpots;
-        filtered = filtered.filter((s) => s.reachable !== false)
+        filtered = filtered.filter((s) => s.reachable !== false);
         return filtered[Math.floor(Math.random() * filtered.length)];
     }
 }

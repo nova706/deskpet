@@ -1,12 +1,47 @@
 import { PROP_PALETTE, type PropRenderContext } from "../../contracts/HabitatProp";
-import { ExteriorScenePainter, TimeOfDayTheme } from "../../contracts/HabitatTheme";
-import { applyWallShear } from "../../scene/IsoCanvasHelper";
+import type { ExteriorScenePainter, TimeOfDayTheme } from "../../contracts/HabitatTheme";
+import {
+    drawIsoBox,
+    drawIsoDiamond,
+    drawIsoFaceInset,
+    drawIsoVerticalQuad,
+    translateIso,
+} from "../../scene/IsoCanvasHelper";
+import { isoLocal, isoToScreen, type ScreenPoint } from "../../scene/IsoProjection";
+
+interface StreetBuildingSpec {
+    readonly x: number;
+    readonly y: number;
+    readonly sx: number;
+    readonly sy: number;
+    readonly h: number;
+    readonly tier: "MID" | "NEAR";
+    readonly windowColor: string;
+    readonly signColor?: string;
+    readonly storefrontColor?: string;
+}
+
+const STREET_BUILDINGS: readonly StreetBuildingSpec[] = [
+    // Corner tower across the intersection (tall enough to hide sky completely)
+    { x: -11.5, y: -11.5, sx: 6.0, sy: 6.0, h: 30, tier: "MID", windowColor: PROP_PALETTE.CYAN, signColor: PROP_PALETTE.PINK },
+
+    // Left-avenue across-street row (y = -11.5..-5.5, flanking the narrow 4-block street y = -5.5..-1.5)
+    { x: -5.3, y: -11.5, sx: 5.2, sy: 6.0, h: 28, tier: "NEAR", windowColor: PROP_PALETTE.AMBER, storefrontColor: PROP_PALETTE.CYAN },
+    { x: 0.1, y: -11.5, sx: 5.4, sy: 6.0, h: 29, tier: "MID", windowColor: PROP_PALETTE.MINT, signColor: PROP_PALETTE.CYAN, storefrontColor: PROP_PALETTE.PINK },
+    { x: 5.7, y: -11.5, sx: 5.4, sy: 6.0, h: 27, tier: "NEAR", windowColor: PROP_PALETTE.CYAN, storefrontColor: PROP_PALETTE.AMBER },
+    { x: 11.3, y: -11.5, sx: 5.6, sy: 6.0, h: 28, tier: "MID", windowColor: PROP_PALETTE.VIOLET, signColor: PROP_PALETTE.PINK },
+
+    // Right-avenue across-street row (x = -11.5..-5.5, flanking the narrow 4-block street x = -5.5..-1.5)
+    { x: -11.5, y: -5.3, sx: 6.0, sy: 5.2, h: 28, tier: "NEAR", windowColor: PROP_PALETTE.CYAN, storefrontColor: PROP_PALETTE.PINK },
+    { x: -11.5, y: 0.1, sx: 6.0, sy: 5.4, h: 29, tier: "MID", windowColor: PROP_PALETTE.AMBER, signColor: PROP_PALETTE.MINT, storefrontColor: PROP_PALETTE.CYAN },
+    { x: -11.5, y: 5.7, sx: 6.0, sy: 5.4, h: 27, tier: "NEAR", windowColor: PROP_PALETTE.PINK, storefrontColor: PROP_PALETTE.VIOLET },
+    { x: -11.5, y: 11.3, sx: 6.0, sy: 5.6, h: 28, tier: "MID", windowColor: PROP_PALETTE.CYAN, signColor: PROP_PALETTE.AMBER },
+];
 
 export class CyberCityExteriorPainter implements ExteriorScenePainter<CanvasRenderingContext2D> {
     resolveTheme(hour: number): TimeOfDayTheme {
         const h = ((hour % 24) + 24) % 24;
 
-        // Sunrise (05:30 -> 08:30)
         if (h >= 5.5 && h < 8.5) {
             const t = Math.sin(((h - 5.5) / 3.0) * Math.PI);
             return {
@@ -15,21 +50,20 @@ export class CyberCityExteriorPainter implements ExteriorScenePainter<CanvasRend
                 skyHorizon: "#fb923c",
                 horizonGlow: `rgba(251, 146, 60, ${0.35 + t * 0.25})`,
                 starAlpha: Math.max(0, 1 - (h - 5.5) / 2.0),
-                cityLightAlpha: Math.max(0.22, 1 - (h - 5.5) / 2.5),
+                cityLightAlpha: Math.max(0.45, 1 - (h - 5.5) / 2.5),
                 beamPrimary: "#fdba74",
                 beamSecondary: "#f472b6",
                 beamAlpha: 0.16 + t * 0.06,
                 floorPoolColor: "#fb923c",
                 floorPoolIntensity: 0.55,
-                farSilhouette: "#1d1e3b",
-                midLeftFace: "#141830",
-                midRightFace: "#22274a",
-                nearLeftFace: "#0c0f21",
-                nearRightFace: "#171c38",
+                farSilhouette: "#1a2240",
+                midLeftFace: "#171d38",
+                midRightFace: "#242c52",
+                nearLeftFace: "#10152b",
+                nearRightFace: "#1c2342",
             };
         }
 
-        // Daytime (08:30 -> 17:00)
         if (h >= 8.5 && h < 17.0) {
             return {
                 skyTop: "#0369a1",
@@ -37,21 +71,20 @@ export class CyberCityExteriorPainter implements ExteriorScenePainter<CanvasRend
                 skyHorizon: "#bae6fd",
                 horizonGlow: "rgba(224, 242, 254, 0.35)",
                 starAlpha: 0,
-                cityLightAlpha: 0.15,
+                cityLightAlpha: 0.32,
                 beamPrimary: "#e0f2fe",
                 beamSecondary: "#bae6fd",
                 beamAlpha: 0.18,
                 floorPoolColor: "#7dd3fc",
                 floorPoolIntensity: 0.62,
-                farSilhouette: "#3b6998",
-                midLeftFace: "#1f4068",
-                midRightFace: "#326299",
-                nearLeftFace: "#142b47",
-                nearRightFace: "#224670",
+                farSilhouette: "#2b527a",
+                midLeftFace: "#1e3a5f",
+                midRightFace: "#2d5588",
+                nearLeftFace: "#162b47",
+                nearRightFace: "#23436e",
             };
         }
 
-        // Sunset (17:00 -> 20:30)
         if (h >= 17.0 && h < 20.5) {
             const t = Math.sin(((h - 17.0) / 3.5) * Math.PI);
             return {
@@ -60,26 +93,25 @@ export class CyberCityExteriorPainter implements ExteriorScenePainter<CanvasRend
                 skyHorizon: "#f97316",
                 horizonGlow: `rgba(244, 114, 182, ${0.32 + t * 0.28})`,
                 starAlpha: Math.max(0, (h - 18.0) / 2.5),
-                cityLightAlpha: Math.min(1, 0.3 + (h - 17.0) / 2.5),
+                cityLightAlpha: Math.min(1, 0.5 + (h - 17.0) / 2.5),
                 beamPrimary: "#fb7185",
                 beamSecondary: "#fbbf24",
                 beamAlpha: 0.17 + t * 0.06,
                 floorPoolColor: "#f472b6",
                 floorPoolIntensity: 0.58,
-                farSilhouette: "#241d42",
-                midLeftFace: "#16132e",
-                midRightFace: "#261f4a",
-                nearLeftFace: "#0d0b1f",
-                nearRightFace: "#1a1536",
+                farSilhouette: "#201a3b",
+                midLeftFace: "#181433",
+                midRightFace: "#27204d",
+                nearLeftFace: "#100d24",
+                nearRightFace: "#1d183b",
             };
         }
 
-        // Cyber Night (20:30 -> 05:30)
         return {
             skyTop: "#050814",
-            skyMid: "#111c3d",
-            skyHorizon: "#164e63",
-            horizonGlow: "rgba(244, 114, 182, 0.22)",
+            skyMid: "#0d1733",
+            skyHorizon: "#133b52",
+            horizonGlow: "rgba(56, 189, 248, 0.20)",
             starAlpha: 1,
             cityLightAlpha: 1,
             beamPrimary: PROP_PALETTE.CYAN,
@@ -87,391 +119,235 @@ export class CyberCityExteriorPainter implements ExteriorScenePainter<CanvasRend
             beamAlpha: 0.14,
             floorPoolColor: PROP_PALETTE.CYAN,
             floorPoolIntensity: 0.48,
-            farSilhouette: "#0e1830",
-            midLeftFace: "#080f21",
-            midRightFace: "#111e3d",
-            nearLeftFace: "#050914",
-            nearRightFace: "#0b1429",
+            farSilhouette: "#0b1429",
+            midLeftFace: "#0b1326",
+            midRightFace: "#13203d",
+            nearLeftFace: "#080e1d",
+            nearRightFace: "#101b36",
         };
     }
 
     draw(
         ctx: CanvasRenderingContext2D,
-        viewW: number,
-        viewH: number,
         timeSec: number,
         renderCtx: PropRenderContext,
         theme: TimeOfDayTheme,
     ): void {
-        this.drawSkyAndHorizon(ctx, viewW, viewH, theme);
-        this.drawStars(ctx, viewW, timeSec, theme.starAlpha);
+        const { width, height, cameraX, cameraY, zoom } = renderCtx;
 
-        // Counter-shear locally so vertical building edges stand upright in screen space
-        ctx.save();
-        applyWallShear(ctx, "RIGHT", 0, 140);
-
-        const parallax = renderCtx.cameraX * 0.12;
-        this.drawDistantSkyline(ctx, viewH, parallax * 0.4, theme);
-        this.drawMidgroundIsoSkyline(ctx, viewH, timeSec, parallax * 0.75, theme);
-        this.drawForegroundIsoStructures(ctx, viewW, viewH, timeSec, parallax, theme);
-        this.drawIsoAerialTraffic(ctx, viewW, timeSec);
-
-        ctx.restore();
-    }
-
-    private drawSkyAndHorizon(
-        ctx: CanvasRenderingContext2D,
-        viewW: number,
-        viewH: number,
-        theme: TimeOfDayTheme,
-    ): void {
-        const sky = ctx.createLinearGradient(0, 18, 0, viewH);
-        sky.addColorStop(0, theme.skyTop);
-        sky.addColorStop(0.52, theme.skyMid);
-        sky.addColorStop(1, theme.skyHorizon);
-        ctx.fillStyle = sky;
-        ctx.fillRect(0, 18, viewW, viewH);
-
-        const glow = ctx.createRadialGradient(viewW * 0.5, viewH * 0.82, 20, viewW * 0.5, viewH * 0.82, viewW * 0.55);
-        glow.addColorStop(0, theme.horizonGlow);
-        glow.addColorStop(1, "rgba(0, 0, 0, 0)");
-        ctx.fillStyle = glow;
-        ctx.fillRect(0, 18, viewW, viewH);
-    }
-
-    private drawStars(
-        ctx: CanvasRenderingContext2D,
-        viewW: number,
-        timeSec: number,
-        starAlpha: number,
-    ): void {
-        if (starAlpha <= 0.02) return;
-        ctx.save();
-        ctx.fillStyle = "#e2f2ff";
-        for (let i = 0; i < 36; i++) {
-            const sx = (i * 67 + 23) % viewW;
-            const sy = 26 + ((i * 31) % 115);
-            const twinkle = 0.3 + 0.7 * Math.sin(timeSec * 2.1 + i * 1.4);
-            ctx.globalAlpha = starAlpha * twinkle;
-            ctx.fillRect(sx, sy, i % 4 === 0 ? 3 : 2, i % 4 === 0 ? 3 : 2);
-        }
-        ctx.restore();
-    }
-
-    /** Far background layer: soft isometric silhouettes rising high into the haze */
-    private drawDistantSkyline(
-        ctx: CanvasRenderingContext2D,
-        viewH: number,
-        offsetX: number,
-        theme: TimeOfDayTheme,
-    ): void {
-        const baseY = viewH + 140;
-        const towers = [
-            { cx: 55, span: 46, h: 310 },
-            { cx: 145, span: 40, h: 390 },
-            { cx: 250, span: 52, h: 295 },
-            { cx: 370, span: 44, h: 420 },
-            { cx: 495, span: 54, h: 340 },
-            { cx: 615, span: 42, h: 405 },
-            { cx: 725, span: 48, h: 320 },
-            { cx: 820, span: 46, h: 375 },
-        ];
-        for (const t of towers) {
-            this.drawIsoTowerCorner(
-                ctx,
-                t.cx + offsetX,
-                baseY - t.h,
-                baseY + 140,
-                t.span,
-                t.span,
-                theme.farSilhouette,
-                theme.farSilhouette,
-                theme.farSilhouette,
-                false,
-            );
-        }
-    }
-
-    /** Midground layer: tall neighboring towers + stepped mid-rise roofs with 2:1 isometric caps */
-    private drawMidgroundIsoSkyline(
-        ctx: CanvasRenderingContext2D,
-        viewH: number,
-        timeSec: number,
-        offsetX: number,
-        theme: TimeOfDayTheme,
-    ): void {
-        const baseY = viewH + 140;
-        // Several towers exceed 460px so they extend naturally past the top window frame
-        const structures = [
-            { cx: 85, lSpan: 48, rSpan: 52, h: 480, spire: 0, win: "rgba(56, 189, 248, 0.42)" },
-            { cx: 215, lSpan: 54, rSpan: 48, h: 335, spire: 52, win: "rgba(251, 191, 36, 0.35)" },
-            { cx: 350, lSpan: 44, rSpan: 48, h: 510, spire: 0, win: "rgba(52, 211, 153, 0.38)" },
-            { cx: 475, lSpan: 58, rSpan: 54, h: 365, spire: 64, win: "rgba(56, 189, 248, 0.46)" },
-            { cx: 610, lSpan: 48, rSpan: 44, h: 490, spire: 0, win: "rgba(244, 114, 182, 0.35)" },
-            { cx: 740, lSpan: 52, rSpan: 56, h: 350, spire: 48, win: "rgba(56, 189, 248, 0.40)" },
-        ];
-
-        structures.forEach((s, idx) => {
-            const cx = s.cx + offsetX;
-            const topY = baseY - s.h;
-
-            this.drawIsoTowerCorner(
-                ctx,
-                cx,
-                topY,
-                baseY + 140,
-                s.lSpan,
-                s.rSpan,
-                theme.midLeftFace,
-                theme.midRightFace,
-                theme.farSilhouette,
-                true,
-            );
-
-            if (s.spire > 0) {
-                const roofPeakY = topY - (s.lSpan + s.rSpan) * 0.25;
-                ctx.strokeStyle = theme.midRightFace;
-                ctx.lineWidth = 2.4;
-                ctx.beginPath();
-                ctx.moveTo(cx, roofPeakY);
-                ctx.lineTo(cx, roofPeakY - s.spire);
-                ctx.stroke();
-
-                if (theme.cityLightAlpha > 0.25) {
-                    const blink = Math.sin(timeSec * 3.2 + idx * 1.7) > 0.1 ? 0.95 : 0.2;
-                    ctx.fillStyle = `rgba(244, 114, 182, ${blink * theme.cityLightAlpha})`;
-                    ctx.fillRect(cx - 2, roofPeakY - s.spire - 4, 4, 4);
-                }
-            }
-
-            // Isometric sheared window strips along both left (-0.5) and right (+0.5) facades
-            ctx.save();
-            ctx.globalAlpha = 0.22 + 0.78 * theme.cityLightAlpha;
-            ctx.strokeStyle = s.win;
-            ctx.lineWidth = 3.2;
-
-            for (let wy = Math.max(40, topY + 18); wy < baseY - 10; wy += 16) {
-                const rowIdx = Math.floor(wy / 16);
-                if ((idx + rowIdx) % 3 !== 0) {
-                    ctx.beginPath();
-                    ctx.moveTo(cx - s.lSpan * 0.78, wy - s.lSpan * 0.39);
-                    ctx.lineTo(cx - s.lSpan * 0.22, wy - s.lSpan * 0.11);
-                    ctx.stroke();
-                }
-                if ((idx + rowIdx + 1) % 3 !== 0) {
-                    ctx.beginPath();
-                    ctx.moveTo(cx + s.rSpan * 0.22, wy - s.rSpan * 0.11);
-                    ctx.lineTo(cx + s.rSpan * 0.78, wy - s.rSpan * 0.39);
-                    ctx.stroke();
-                }
-            }
-            ctx.restore();
-        });
-    }
-
-    /** Foreground layer: isometric sky-bridge parallel to loft wall + tall foreground corner towers */
-    private drawForegroundIsoStructures(
-        ctx: CanvasRenderingContext2D,
-        viewW: number,
-        viewH: number,
-        timeSec: number,
-        offsetX: number,
-        theme: TimeOfDayTheme,
-    ): void {
-        const baseY = viewH + 140;
-
-        // 1. Isometric Elevated Transit Viaduct running parallel to the loft wall (slope +0.5)
-        const bridgeLeftY = baseY - 195;
-        const spanW = viewW + 180;
-        const slopeRise = spanW * 0.5;
-        const xStart = -60 + offsetX;
-
+        // Deep urban canyon base fill (buildings cover the entire frame)
         ctx.fillStyle = theme.nearLeftFace;
-        ctx.beginPath();
-        ctx.moveTo(xStart, bridgeLeftY);
-        ctx.lineTo(xStart + spanW, bridgeLeftY + slopeRise);
-        ctx.lineTo(xStart + spanW, bridgeLeftY + slopeRise + 13);
-        ctx.lineTo(xStart, bridgeLeftY + 13);
-        ctx.closePath();
-        ctx.fill();
+        ctx.fillRect(0, 0, width, height);
 
-        const pylonXs = new Array(130, 370, 610, 810);
-        for (const px of pylonXs) {
-            const py = bridgeLeftY + (px - -60) * 0.5;
-            ctx.fillRect(px + offsetX, py, 16, 260);
+        // Lock exterior to habitat isometric grid at street level (z = -5.5 below 2nd-story loft)
+        const origin = isoToScreen({ x: 0, y: 0, z: -5.5 }, width, height, cameraX, cameraY, zoom);
+        ctx.save();
+        ctx.translate(origin.x, origin.y);
+        ctx.scale(zoom, zoom);
+
+        // 1. Narrow 4-block street canyon, sidewalks, crosswalks & streetlamps
+        this.drawStreetCanyon(ctx, timeSec, theme);
+
+        // 2. Back-to-front tall across-street facades filling the viewport
+        const sorted = [...STREET_BUILDINGS].sort((a, b) => (a.x + a.y) - (b.x + b.y));
+        for (const b of sorted) {
+            this.drawBuildingFacade(ctx, b, timeSec, theme);
         }
 
-        if (theme.cityLightAlpha > 0.2) {
-            ctx.save();
-            ctx.globalAlpha = 0.58 * theme.cityLightAlpha;
-            ctx.strokeStyle = PROP_PALETTE.CYAN;
-            ctx.lineWidth = 2.5;
-            ctx.beginPath();
-            ctx.moveTo(xStart, bridgeLeftY + 4);
-            ctx.lineTo(xStart + spanW, bridgeLeftY + slopeRise + 4);
-            ctx.stroke();
-            ctx.restore();
+        // 3. Street-level hover-car traffic & low-altitude delivery drones
+        this.drawTrafficAndDrones(ctx, timeSec);
+
+        ctx.restore();
+    }
+
+    private drawStreetCanyon(ctx: CanvasRenderingContext2D, timeSec: number, theme: TimeOfDayTheme): void {
+    // Sidewalk base slab
+        ctx.save();
+        translateIso(ctx, 2, 2, 0);
+        drawIsoDiamond(ctx, 36, 36, theme.midLeftFace);
+        ctx.restore();
+
+        // Narrow 4-block asphalt lanes (y = -5.2..-1.4 and x = -5.2..-1.4)
+        ctx.save();
+        translateIso(ctx, 4, -3.3, 0.02);
+        drawIsoDiamond(ctx, 32, 3.8, "#070b14");
+        ctx.restore();
+
+        ctx.save();
+        translateIso(ctx, -3.3, 4, 0.02);
+        drawIsoDiamond(ctx, 3.8, 32, "#070b14");
+        ctx.restore();
+
+        // Center intersection asphalt square
+        ctx.save();
+        translateIso(ctx, -3.3, -3.3, 0.02);
+        drawIsoDiamond(ctx, 3.8, 3.8, "#070b14");
+        ctx.restore();
+
+        // Glowing cyan & magenta sidewalk curbs
+        this.strokeWorldLine(ctx, isoLocal(-1.4, -1.4, 0.04), isoLocal(18, -1.4, 0.04), PROP_PALETTE.CYAN, 1.8, 0.65);
+        this.strokeWorldLine(ctx, isoLocal(-1.4, -1.4, 0.04), isoLocal(-1.4, 18, 0.04), PROP_PALETTE.CYAN, 1.8, 0.65);
+        this.strokeWorldLine(ctx, isoLocal(-5.2, -5.2, 0.04), isoLocal(18, -5.2, 0.04), PROP_PALETTE.PINK, 1.8, 0.65);
+        this.strokeWorldLine(ctx, isoLocal(-5.2, -5.2, 0.04), isoLocal(-5.2, 18, 0.04), PROP_PALETTE.PINK, 1.8, 0.65);
+
+        // Dashed center lane dividers
+        ctx.save();
+        ctx.setLineDash([8, 8]);
+        this.strokeWorldLine(ctx, isoLocal(-1.0, -3.3, 0.03), isoLocal(18, -3.3, 0.03), "rgba(148, 163, 184, 0.35)", 1.2, 0.8);
+        this.strokeWorldLine(ctx, isoLocal(-3.3, -1.0, 0.03), isoLocal(-3.3, 18, 0.03), "rgba(148, 163, 184, 0.35)", 1.2, 0.8);
+        ctx.restore();
+
+        // Zebra crosswalks framing the intersection
+        for (let i = 0; i < 4; i++) {
+            const u = -4.7 + i * 0.95;
+            this.strokeWorldLine(ctx, isoLocal(-1.1, u, 0.03), isoLocal(-0.4, u, 0.03), "rgba(226, 232, 240, 0.45)", 2.2, 0.75);
+            this.strokeWorldLine(ctx, isoLocal(u, -1.1, 0.03), isoLocal(u, -0.4, 0.03), "rgba(226, 232, 240, 0.45)", 2.2, 0.75);
         }
 
-        // 2. Left-Pane Foreground Isometric Corner Tower (rises above top of window frame)
-        this.drawIsoTowerCorner(
-            ctx,
-            36 + offsetX,
-            -40,
-            baseY + 140,
-            36,
-            40,
-            theme.nearLeftFace,
-            theme.nearRightFace,
-            theme.midRightFace,
-            true,
-        );
-        if (theme.cityLightAlpha > 0.2) {
-            const pulse = (0.75 + 0.25 * Math.sin(timeSec * 3.8)) * theme.cityLightAlpha;
-            ctx.save();
-            ctx.globalAlpha = pulse;
-            ctx.fillStyle = PROP_PALETTE.PINK;
+        // Cyberpunk streetlamps with subtle ground glow pools
+        const lamps = [
+            { x: 1.5, y: -1.1 },
+            { x: 7.5, y: -1.1 },
+            { x: -1.1, y: 1.5 },
+            { x: -1.1, y: 7.5 },
+            { x: 2.5, y: -5.4 },
+            { x: -5.4, y: 2.5 },
+        ];
+        const pulse = 0.85 + 0.15 * Math.sin(timeSec * 2.5);
+        for (const lamp of lamps) {
+            const base = isoLocal(lamp.x, lamp.y, 0.04);
+            const top = isoLocal(lamp.x, lamp.y, 2.3);
+            ctx.fillStyle = `rgba(56, 189, 248, ${0.14 * pulse})`;
             ctx.beginPath();
-            ctx.moveTo(46 + offsetX, 155);
-            ctx.lineTo(54 + offsetX, 151);
-            ctx.lineTo(54 + offsetX, 207);
-            ctx.lineTo(46 + offsetX, 211);
-            ctx.closePath();
+            ctx.ellipse(base.x, base.y, 18, 9, 0, 0, Math.PI * 2);
             ctx.fill();
-            ctx.restore();
-        }
 
-        // 3. Center-Right Megastructure Isometric Corner Tower + Sheared Cyan Holoboard
-        this.drawIsoTowerCorner(
-            ctx,
-            530 + offsetX,
-            -30,
-            baseY + 140,
-            44,
-            48,
-            theme.nearLeftFace,
-            theme.nearRightFace,
-            theme.midRightFace,
-            true,
-        );
-        if (theme.cityLightAlpha > 0.2) {
-            const pulse = (0.78 + 0.22 * Math.cos(timeSec * 2.9)) * theme.cityLightAlpha;
-            ctx.save();
-            ctx.globalAlpha = pulse;
+            this.strokeWorldLine(ctx, base, top, "#475569", 1.8, 0.9);
             ctx.fillStyle = PROP_PALETTE.CYAN;
             ctx.beginPath();
-            ctx.moveTo(538 + offsetX, 134);
-            ctx.lineTo(568 + offsetX, 119);
-            ctx.lineTo(568 + offsetX, 138);
-            ctx.lineTo(538 + offsetX, 153);
-            ctx.closePath();
+            ctx.arc(top.x, top.y, 2.2, 0, Math.PI * 2);
             ctx.fill();
-            ctx.restore();
         }
     }
 
-    /**
-     * Draws a solid 2:1 isometric building corner with a closed isometric roof cap.
-     */
-    private drawIsoTowerCorner(
+    private drawBuildingFacade(
         ctx: CanvasRenderingContext2D,
-        cx: number,
-        topCornerY: number,
-        bottomY: number,
-        leftSpan: number,
-        rightSpan: number,
-        leftColor: string,
-        rightColor: string,
-        roofColor: string,
-        drawRim: boolean,
-    ): void {
-        const leftTopY = topCornerY - leftSpan * 0.5;
-        const rightTopY = topCornerY - rightSpan * 0.5;
-        const backPeakX = cx + (rightSpan - leftSpan);
-        const backPeakY = topCornerY - (leftSpan + rightSpan) * 0.5;
-
-        // Closed 2:1 Isometric Roof Cap
-        ctx.fillStyle = roofColor;
-        ctx.beginPath();
-        ctx.moveTo(cx, topCornerY);
-        ctx.lineTo(cx - leftSpan, leftTopY);
-        ctx.lineTo(backPeakX, backPeakY);
-        ctx.lineTo(cx + rightSpan, rightTopY);
-        ctx.closePath();
-        ctx.fill();
-
-        // Left shaded facade
-        ctx.fillStyle = leftColor;
-        ctx.beginPath();
-        ctx.moveTo(cx - leftSpan, leftTopY);
-        ctx.lineTo(cx, topCornerY);
-        ctx.lineTo(cx, bottomY);
-        ctx.lineTo(cx - leftSpan, bottomY);
-        ctx.closePath();
-        ctx.fill();
-
-        // Right lit facade
-        ctx.fillStyle = rightColor;
-        ctx.beginPath();
-        ctx.moveTo(cx, topCornerY);
-        ctx.lineTo(cx + rightSpan, rightTopY);
-        ctx.lineTo(cx + rightSpan, bottomY);
-        ctx.lineTo(cx, bottomY);
-        ctx.closePath();
-        ctx.fill();
-
-        if (drawRim) {
-            ctx.strokeStyle = "rgba(148, 197, 255, 0.18)";
-            ctx.lineWidth = 1.4;
-            ctx.beginPath();
-            ctx.moveTo(cx - leftSpan, leftTopY);
-            ctx.lineTo(cx, topCornerY);
-            ctx.lineTo(cx + rightSpan, rightTopY);
-            ctx.moveTo(cx, topCornerY);
-            ctx.lineTo(cx, bottomY);
-            ctx.stroke();
-        }
-    }
-    
-    /** Aerial traffic & monorail moving along the 2:1 isometric street grid (+0.5 slope) */
-    private drawIsoAerialTraffic(
-        ctx: CanvasRenderingContext2D,
-        viewW: number,
+        b: StreetBuildingSpec,
         timeSec: number,
+        theme: TimeOfDayTheme,
     ): void {
-    
-        // High-altitude speeder moving along +0.5 isometric axis
-        const t1 = ((timeSec * 68) % (viewW + 240)) - 120;
-        const y1 = 105 + t1 * 0.5;
-        const g1 = ctx.createLinearGradient(t1 - 48, y1 - 24, t1 + 8, y1 + 4);
-    
-        g1.addColorStop(0, "rgba(244, 114, 182, 0)");
-        g1.addColorStop(1, "rgba(244, 114, 182, 0.85)");
-    
-        ctx.strokeStyle = g1;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(t1 - 48, y1 - 24);
-        ctx.lineTo(t1 + 8, y1 + 4);
-        ctx.stroke();
-    
-        // Isometric monorail gliding along the sloped sky-bridge
-        const t2 = viewW + 140 - ((timeSec * 52) % (viewW + 280));
-        const y2 = 313 + (t2 + 60) * 0.5;
-    
-        ctx.fillStyle = "#1e293b";
-        ctx.beginPath();
-        ctx.moveTo(t2, y2);
-        ctx.lineTo(t2 + 64, y2 + 32);
-        ctx.lineTo(t2 + 64, y2 + 39);
-        ctx.lineTo(t2, y2 + 7);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = PROP_PALETTE.CYAN;
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(t2 + 4, y2 + 4);
-        ctx.lineTo(t2 + 60, y2 + 32);
-        ctx.stroke();
+        const leftCol = b.tier === "MID" ? theme.midLeftFace : theme.nearLeftFace;
+        const rightCol = b.tier === "MID" ? theme.midRightFace : theme.nearRightFace;
+        ctx.save();
+        translateIso(ctx, b.x + b.sx * 0.5, b.y + b.sy * 0.5, 0);
+        drawIsoBox(ctx, b.sx, b.sy, b.h, {
+            top: rightCol,
+            left: leftCol,
+            right: rightCol,
+            stroke: "#1e293b",
+            strokeWidth: 1.4,
+        });
+        const hx = b.sx * 0.5;
+        const hy = b.sy * 0.5;
+        // Ground-floor recessed storefront bay
+        if (b.storefrontColor) {
+            drawIsoFaceInset(ctx, "LEFT", hy + 0.02, -hx + 0.45, hx - 0.45, 0.25, 2.5, {
+                fill: "#070c18",
+                stroke: b.storefrontColor,
+                ventCount: 2,
+                ventColor: b.storefrontColor,
+            });
+            drawIsoFaceInset(ctx, "RIGHT", hx + 0.02, -hy + 0.45, hy - 0.45, 0.25, 2.5, {
+                fill: "#070c18",
+                stroke: b.storefrontColor,
+                ventCount: 2,
+                ventColor: b.storefrontColor,
+            });
+        }
+        // Dense architectural window grid rising all the way up the facade
+        ctx.save();
+        ctx.globalAlpha = 0.32 + 0.68 * theme.cityLightAlpha;
+        ctx.strokeStyle = b.windowColor;
+        ctx.lineWidth = 1.6;
+        for (let wz = 3.4; wz < b.h - 0.8; wz += 1.15) {
+            const l0 = isoLocal(-hx + 0.45, hy + 0.02, wz);
+            const l1 = isoLocal(hx - 0.45, hy + 0.02, wz);
+            const r0 = isoLocal(hx + 0.02, -hy + 0.45, wz);
+            const r1 = isoLocal(hx + 0.02, hy - 0.45, wz);
+            ctx.beginPath();
+    ctx.moveTo(l0.x, l0.y);
+    ctx.lineTo(l1.x, l1.y);
+    ctx.moveTo(r0.x, r0.y);
+    ctx.lineTo(r1.x, r1.y);
+    ctx.stroke();
+}
+        ctx.restore();
+        // Vertical glowing holographic neon billboard on the facade
+        if (b.signColor) {
+            const glow = 0.34 + 0.16 * Math.sin(timeSec * 3.0 + b.x);
+            drawIsoVerticalQuad(ctx, -hx + 0.5, hy + 0.05, -hx + 1.65, hy + 0.05, 4.2, 12.2, {
+                fill: `rgba(15, 23, 42, 0.85)`,
+                stroke: b.signColor,
+                lineWidth: 1.5,
+            }, (uv) => {
+                ctx.fillStyle = b.signColor!;
+                ctx.globalAlpha = glow + 0.35;
+                for (let row = 0; row < 5; row++) {
+                    const p0 = uv(0.2, 0.14 + row * 0.16);
+                    const p1 = uv(0.8, 0.14 + row * 0.16);
+                    const p2 = uv(0.8, 0.22 + row * 0.16);
+                    const p3 = uv(0.2, 0.22 + row * 0.16);
+                    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.lineTo(p3.x, p3.y);
+    ctx.closePath();
+    ctx.fill();
     }
+});
+}
+        ctx.restore();
+    }
+    private drawTrafficAndDrones(ctx: CanvasRenderingContext2D, timeSec: number): void {
+        const span = 28;
+        for (let i = 0; i < 4; i++) {
+            const tA = ((timeSec * 3.2 + i * 7.0) % span) - 10;
+            const pA0 = isoLocal(tA, -2.5, 0.28);
+            const pA1 = isoLocal(tA + 1.3, -2.5, 0.28);
+            this.strokeWorldLine(ctx, pA0, pA1, PROP_PALETTE.CYAN, 3.4, 0.92);
+            const tB = 18 - ((timeSec * 2.7 + i * 7.0) % span);
+            const pB0 = isoLocal(-4.1, tB, 0.28);
+            const pB1 = isoLocal(-4.1, tB - 1.3, 0.28);
+            this.strokeWorldLine(ctx, pB0, pB1, PROP_PALETTE.PINK, 3.4, 0.92);
+}
+    // Low-altitude cruising courier drone between the facades
+    const droneX = -8 + ((timeSec * 2.0) % 24);
+    const bobZ = 6.2 + Math.sin(timeSec * 2.8) * 0.22;
+    const dronePos = isoLocal(droneX, -3.2, bobZ);
+    const droneTail = isoLocal(droneX - 1.4, -3.2, bobZ);
+    this.strokeWorldLine(ctx, droneTail, dronePos, PROP_PALETTE.MINT, 2.2, 0.75);
+    ctx.fillStyle = PROP_PALETTE.MINT;
+    ctx.beginPath();
+    ctx.arc(dronePos.x, dronePos.y, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+}
+    private strokeWorldLine(
+        ctx: CanvasRenderingContext2D,
+    a: ScreenPoint,
+    b: ScreenPoint,
+    color: string,
+    width: number,
+    alpha: number,
+): void {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    ctx.restore();
+}
 }

@@ -1,6 +1,6 @@
 import type { EngineSnapshot } from "../../../contracts/EngineSnapshot";
 import type { HabitatProp } from "../../../contracts/HabitatProp";
-import type { HabitatThemePalette } from "../../../contracts/HabitatTheme";
+import type { ExteriorScenePainter, HabitatEnvironmentMode, HabitatThemePalette } from "../../../contracts/HabitatTheme";
 import type { HabitatController } from "../../../contracts/PetRenderer";
 import { BasePetRenderer } from "../../../scene/BasePetRenderer";
 import { HabitatLayout } from "../../../scene/HabitatLayout";
@@ -43,9 +43,11 @@ export class OrbBotRenderer extends BasePetRenderer {
         layout: HabitatLayout,
         propPainter: HabitatPropPainter,
         theme: HabitatThemePalette,
+        environmentMode: HabitatEnvironmentMode,
+        exteriorPainter: ExteriorScenePainter<CanvasRenderingContext2D>,
         customShellDraw?: HabitatShellDrawFn,
     ) {
-        super(layout, propPainter, theme, customShellDraw);
+        super(layout, propPainter, theme, environmentMode, exteriorPainter, customShellDraw);
         this.activityChoreographer = new OrbActivityChoreographer(layout);
     }
 

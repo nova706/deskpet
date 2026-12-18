@@ -1,4 +1,6 @@
-import { PropRenderContext } from "./HabitatProp";
+import type { PropRenderContext } from "./HabitatProp";
+
+export type HabitatEnvironmentMode = "INTERIOR" | "EXTERIOR";
 
 export interface HabitatThemePalette {
     readonly backdropFill: string;
@@ -41,8 +43,6 @@ export interface ExteriorScenePainter<TCanvasCtx = unknown> {
     resolveTheme(hour: number): TimeOfDayTheme;
     draw(
         ctx: TCanvasCtx,
-        viewW: number,
-        viewH: number,
         timeSec: number,
         renderCtx: PropRenderContext,
         theme: TimeOfDayTheme,

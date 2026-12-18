@@ -15,12 +15,14 @@ export interface HabitatController {
     snapToTarget(): void;
     isAtTarget(threshold?: number): boolean;
     setFreeFloating(free: boolean): void;
-    resumeAutoFollow?(): void;
-    isTouchOnPet?(touchX: number, touchY: number): boolean;
-    applyCrashImpulse?(payload: TriggerPayload): void;
-    enrichTouchPayload?(payload: TriggerPayload | null, touchX: number, touchY: number): TriggerPayload | null;
-    handlePanEvent?(panEvent: PanGestureEvent | null, dtSec: number): void;
+    resumeAutoFollow(): void;
+    isTouchOnPet(touchX: number, touchY: number): boolean;
+    applyCrashImpulse(payload: TriggerPayload): void;
+    enrichTouchPayload(payload: TriggerPayload | null, touchX: number, touchY: number): TriggerPayload | null;
+    handlePanEvent(panEvent: PanGestureEvent | null, dtSec: number): void;
     step(dtSec: number, accelX: number, accelY: number, accelZ: number, followPet: boolean): HabitatSnapshot;
+    setEditMode(enabled: boolean): void;
+    focusWorldPoint(pt: Vec3): void;
 }
 
 export interface PetRenderer<TCanvasCtx = unknown> {

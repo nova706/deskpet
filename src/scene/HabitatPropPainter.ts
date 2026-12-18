@@ -9,14 +9,30 @@ import { isoToScreen } from "./IsoProjection";
 
 export class HabitatPropPainter {
     private timeSec = 0;
-    private readonly sortedProps: HabitatProp[];
+    private sortedProps: HabitatProp[] = [];
+    private selectedProp?: HabitatProp;
+    private readonly deselectPropAlpha: number = 0.38;
 
     constructor(props: readonly HabitatProp[] = []) {
+        this.setProps(props);
+    }
+
+    setProps(props: readonly HabitatProp[]): void {
         this.sortedProps = [...props].sort((a, b) => a.getDepth() - b.getDepth());
     }
 
     update(dtSec: number): void {
         this.timeSec += dtSec;
+    }
+
+    syncProps(props: readonly HabitatProp[]): void {
+        this.sortedProps.length = 0;
+        this.sortedProps.push(...props);
+        this.sortedProps.sort((a, b) => a.getDepth() - b.getDepth());
+    }
+
+    setSelectedProp(prop?: HabitatProp): void {
+        this.selectedProp = prop;
     }
 
     collectLightSources(renderCtx: PropRenderContext): AtmosphereLightSource[] {
@@ -65,11 +81,11 @@ export class HabitatPropPainter {
         }
     }
 
-    hitTest(screenX: number, screenY: number, renderCtx: PropRenderContext): HabitatProp | null {
+    hitTest(screenX: number, screenY: number, renderCtx: PropRenderContext, triggerTap = true): HabitatProp | null {
         for (let i = this.sortedProps.length - 1; i >= 0; i--) {
             const prop = this.sortedProps[i];
             if (prop.hitTestScreen(screenX, screenY, renderCtx)) {
-                prop.onTap?.();
+                if (triggerTap) prop.onTap?.();
                 return prop;
             }
         }
@@ -117,6 +133,9 @@ export class HabitatPropPainter {
         const mirrorX = prop.flipped ? -1 : 1;
 
         ctx.save();
+        if (this.selectedProp && this.selectedProp !== prop) {
+            ctx.globalAlpha = this.deselectPropAlpha;
+        }
         ctx.translate(proj.x, proj.y);
         ctx.scale(renderCtx.zoom * mirrorX, renderCtx.zoom);
         if (overlayOnly) {

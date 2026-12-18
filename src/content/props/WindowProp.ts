@@ -9,6 +9,7 @@ import {
 import { ExteriorScenePainter } from "../../contracts/HabitatTheme";
 import { BaseHabitatProp } from "../../scene/BaseHabitatProp";
 import { applyWallShear } from "../../scene/IsoCanvasHelper";
+import { isoToScreen } from "../../scene/IsoProjection";
 import type { ActivityChoreography } from "../pets/orb-bot/render/OrbActivityChoreographer";
 
 const WINDOW_VIEWBOX = { w: 840, h: 340 } as const;
@@ -211,8 +212,30 @@ export class WindowProp extends BaseHabitatProp<ActivityChoreography> {
         traceAllGlassPanes(ctx);
         ctx.clip();
 
-        this.exteriorPainter.draw(ctx, WINDOW_VIEWBOX.w, WINDOW_VIEWBOX.h, timeSec, renderCtx, tod);
+        // Undo local window transform to draw the screen-space exterior behind the glass
+        const proj = isoToScreen(
+            this.getWorldCenter(),
+            renderCtx.width,
+            renderCtx.height,
+            renderCtx.cameraX,
+            renderCtx.cameraY,
+            renderCtx.zoom,
+        );
+        ctx.save();
+        ctx.scale(WINDOW_VIEWBOX.w / targetW, WINDOW_VIEWBOX.h / targetH);
+        ctx.translate(targetW * 0.5, targetH * 0.5);
+        applyWallShear(ctx, "LEFT");
+        ctx.translate(0, targetH * 0.5);
+        if (this.flipped) {
+            ctx.scale(-1, 1);
+        }
+        ctx.scale(1 / renderCtx.zoom, 1 / renderCtx.zoom);
+        ctx.translate(-proj.x, -proj.y);
 
+        this.exteriorPainter.draw(ctx, timeSec, renderCtx, tod);
+        ctx.restore();
+
+        // Subtle glass glare overlay
         ctx.beginPath();
         for (const q of GLASS_GLARE_QUADS) {
             ctx.moveTo(q.xTopL, q.yTop);

@@ -15,12 +15,14 @@ import { WallDiagnosticScreenProp } from "../props/WallDiagnosticScreenProp";
 import { WallNeonBarProp } from "../props/WallNeonBarProp";
 import { WindowProp } from "../props/WindowProp";
 
-export function createCyberLoftHabitat(theme: HabitatThemePalette): HabitatDefinition {
-
+export function createCyberLoftHabitat(
+    theme: HabitatThemePalette,
+    exteriorPainter: CyberCityExteriorPainter = new CyberCityExteriorPainter(),
+): HabitatDefinition {
     const props: HabitatProp[] = [
         new CircuitRugProp({ x: 4, y: 5, z: 0 }),
         new CyberServerRackProp({ x: 0, y: 0, z: 0 }),
-        new WindowProp({ x: 3, y: 0, z: 2 }, true, new CyberCityExteriorPainter()),
+        new WindowProp({ x: 3, y: 0, z: 2 }, true, exteriorPainter),
         new WallNeonBarProp({ x: 4, y: 0, z: 10 }, true, PROP_PALETTE.CYAN),
         new BedProp({ x: 1, y: 0, z: 0 }, true),
         new WallNeonBarProp({ x: 0, y: 5, z: 10 }, false, PROP_PALETTE.PINK),
@@ -35,6 +37,8 @@ export function createCyberLoftHabitat(theme: HabitatThemePalette): HabitatDefin
     return {
         id: "cyber-loft",
         theme,
+        environmentMode: "INTERIOR",
+        exteriorPainter,
         props,
         layout: new HabitatLayout(props),
         drawShell: drawCyberLoftShell,
@@ -127,6 +131,7 @@ const drawCyberLoftShell: HabitatShellDrawFn = (
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
+
     for (const [offsetZ, pipeColor, width] of [
         [0.24, "#25344f", 4.5 * zoom],
         [0.38, "#1b273d", 3.2 * zoom],
@@ -165,6 +170,7 @@ const drawCyberLoftShell: HabitatShellDrawFn = (
         (c00.y + cGlassL.y) * 0.5,
         290 * zoom,
     );
+
     floorGrad.addColorStop(0, "#152038");
     floorGrad.addColorStop(0.65, theme.floorTop);
     floorGrad.addColorStop(1, theme.floorBottom);
@@ -189,6 +195,7 @@ const drawCyberLoftShell: HabitatShellDrawFn = (
         ctx.lineTo(b.x + 1.2, b.y + 0.6);
         ctx.stroke();
     }
+
     for (let gy = 1; gy < gridD; gy++) {
         const a = project(0, gy, 0);
         const b = project(gridW, gy, 0);

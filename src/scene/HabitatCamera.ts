@@ -12,6 +12,8 @@ const CAMERA_TUNING = {
 } as const;
 
 export class HabitatCamera {
+    private editMode = false;
+
     private x = 0;
     private y = ((ISO_STAGE.GRID_W + ISO_STAGE.GRID_D) * 0.5) * ISO_STAGE.TILE_HALF_H;
     private vx = 0;
@@ -42,6 +44,14 @@ export class HabitatCamera {
 
     getMode(): CameraMode {
         return this.mode;
+    }
+
+    setEditMode(enabled: boolean): void {
+        if (this.editMode === enabled) return;
+        this.editMode = enabled;
+        if (!enabled) {
+            this.resumeAutoFollow();
+        }
     }
 
     beginManualPan(screenX: number, screenY: number): void {
@@ -87,6 +97,12 @@ export class HabitatCamera {
         this.holdTimerSec = 0;
     }
 
+    focusWorldPoint(worldX: number, worldY: number, viewportW: number, viewportH: number): void {
+        const bounds = getIsoCameraBounds(viewportW, viewportH, this.zoom);
+        this.x = Math.max(bounds.minX, Math.min(bounds.maxX, worldX));
+        this.y = Math.max(bounds.minY, Math.min(bounds.maxY, worldY));
+    }
+
     /**
      * Updates camera toward pet's unzoomed isometric world pixel position (petWorldX, petWorldY).
      */
@@ -100,6 +116,10 @@ export class HabitatCamera {
         viewportH: number,
     ): void {
         const step = Math.min(dtSec, 0.05);
+
+        if (this.editMode) {
+            return;
+        }
 
         if (this.mode === "MANUAL_PAN") {
             return;

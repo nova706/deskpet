@@ -1,6 +1,6 @@
 import type { EngineSnapshot } from "../contracts/EngineSnapshot";
 import type { HabitatProp } from "../contracts/HabitatProp";
-import { type HabitatThemePalette } from "../contracts/HabitatTheme";
+import type { ExteriorScenePainter, HabitatEnvironmentMode, HabitatThemePalette } from "../contracts/HabitatTheme";
 import type { HabitatController, PetRenderer } from "../contracts/PetRenderer";
 import type { HabitatLayout } from "./HabitatLayout";
 import type { HabitatPropPainter } from "./HabitatPropPainter";
@@ -14,9 +14,17 @@ export abstract class BasePetRenderer implements PetRenderer<CanvasRenderingCont
         protected readonly layout: HabitatLayout,
         propPainter: HabitatPropPainter,
         theme: HabitatThemePalette,
+        environmentMode: HabitatEnvironmentMode,
+        exteriorPainter: ExteriorScenePainter<CanvasRenderingContext2D>,
         customShellDraw?: HabitatShellDrawFn,
     ) {
-        this.stage = new HabitatStageRenderer(propPainter, theme, customShellDraw);
+        this.stage = new HabitatStageRenderer(
+            propPainter,
+            theme,
+            environmentMode,
+            exteriorPainter,
+            customShellDraw,
+        );
     }
 
     setTimeOfDay(hour: number | null): void {

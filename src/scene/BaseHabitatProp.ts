@@ -59,7 +59,11 @@ export abstract class BaseHabitatProp<TMotion = unknown>
     }
 
     getDepth(): number {
-        return computeIsoDepth(this.getWorldCenter()) - 0.5;
+        const base = computeIsoDepth(this.getWorldCenter()) - 0.5;
+        if (this.mount === "WALL_LEFT" || this.mount === "WALL_RIGHT") {
+            return base - 50;
+        }
+        return base;
     }
 
     hitTestScreen(screenX: number, screenY: number, renderCtx: PropRenderContext): boolean {

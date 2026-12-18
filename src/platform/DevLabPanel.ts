@@ -1,6 +1,7 @@
 import { CoreActivity, type ActivityId } from "../contracts/Activity";
 import { ALL_EMOTIONS, Emotion } from "../contracts/Emotion";
 import type { EngineSnapshot } from "../contracts/EngineSnapshot";
+import { HabitatStudioBridge } from "../contracts/HabitatStudio";
 import type { PersonalityTuning, StatKey } from "../contracts/PersonalityTuning";
 import type { PetRenderer } from "../contracts/PetRenderer";
 import { Trigger } from "../contracts/Trigger";
@@ -25,6 +26,7 @@ export class DevLabPanel {
         private readonly hal: BrowserHal,
         private readonly engine: PetEngine,
         private readonly renderer?: PetRenderer,
+        private readonly studio?: HabitatStudioBridge,
     ) {
         this.baseTuning = this.cloneTuning(this.engine.getTuning());
         const t = this.baseTuning;
@@ -123,6 +125,10 @@ export class DevLabPanel {
         this.bindPersonalityTuning();
         this.bindEmotionPreview();
         this.bindHardwareInputs();
+
+        if (this.studio) {
+            this.buildShowcaseControls(this.studio);
+        }
     }
 
     update(snapshot: EngineSnapshot): void {
@@ -298,12 +304,14 @@ export class DevLabPanel {
             const liveHour = now.getHours() + now.getMinutes() / 60;
             this.timeOfDaySlider.value = liveHour.toFixed(2);
             this.timeOfDayValEl.textContent = `Live (${this.formatHour(liveHour)})`;
-            this.renderer?.setTimeOfDay?.(null);
+            this.renderer?.setTimeOfDay?.(hour);
+            this.studio?.showcase.setTimeOfDay?.(hour);
         } else {
             this.isLiveTimeOfDay = false;
             this.timeOfDaySlider.value = hour.toFixed(2);
             this.timeOfDayValEl.textContent = this.formatHour(hour);
             this.renderer?.setTimeOfDay?.(hour);
+            this.studio?.showcase.setTimeOfDay?.(hour);
         }
     }
 
@@ -466,5 +474,91 @@ export class DevLabPanel {
             });
             actRoot.appendChild(btn);
         }
+    }
+
+    private buildShowcaseControls(studio: HabitatStudioBridge): void {
+        const container = document.createElement("div");
+
+        const heading = document.createElement("h2");
+        heading.textContent = "Isolated Prop & Exterior Debugger";
+        container.appendChild(heading);
+
+        const row1 = document.createElement("div");
+        row1.className = "row";
+
+        const select = document.createElement("select");
+        select.style.flex = "1";
+
+        const liveOpt = document.createElement("option");
+        liveOpt.value = "";
+        liveOpt.textContent = "Live Habitat Room";
+        select.appendChild(liveOpt);
+
+        for (const ext of studio.showcase.getExteriors()) {
+            const opt = document.createElement("option");
+            opt.value = "ext:" + ext.id;
+            opt.textContent = "Exterior: " + ext.label;
+            select.appendChild(opt);
+        }
+
+        for (const def of studio.catalog.getAll()) {
+            const opt = document.createElement("option");
+            opt.value = "prop:" + def.propId;
+            opt.textContent = "Prop: " + def.label;
+            select.appendChild(opt);
+        }
+
+        const makeBtn = (label: string, onClick: () => void): HTMLButtonElement => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = label;
+            btn.addEventListener("click", onClick);
+            return btn;
+        };
+
+        const syncSelect = (): void => {
+            const t = studio.showcase.getTarget();
+            if (!t) {
+                select.value = "";
+            } else if (t.kind === "PROP") {
+                select.value = "prop:" + t.id;
+            } else {
+                select.value = "ext:" + t.id;
+            }
+        };
+
+        select.addEventListener("change", () => {
+            const val = select.value;
+            if (!val) {
+                studio.showcase.exit();
+                return;
+            }
+            if (studio.editor.isActive()) {
+                studio.editor.setActive(false);
+            }
+            if (val.startsWith("ext:")) {
+                studio.showcase.inspectExterior(val.slice(4));
+            } else if (val.startsWith("prop:")) {
+                studio.showcase.inspectProp(val.slice(5));
+            }
+        });
+
+        row1.appendChild(select);
+        row1.appendChild(makeBtn("Flip", () => studio.showcase.toggleFlip()));
+        row1.appendChild(makeBtn("Focus", () => studio.showcase.toggleFocused()));
+        container.appendChild(row1);
+
+        const row2 = document.createElement("div");
+        row2.className = "row";
+        row2.style.flexWrap = "wrap";
+        row2.style.gap = "6px";
+
+        row2.appendChild(makeBtn("Prev", () => { studio.showcase.stepTarget(-1); syncSelect(); }));
+        row2.appendChild(makeBtn("Next", () => { studio.showcase.stepTarget(1); syncSelect(); }));
+        row2.appendChild(makeBtn("Tap Prop", () => studio.showcase.tapCurrent()));
+        row2.appendChild(makeBtn("Exit Showcase", () => { studio.showcase.exit(); syncSelect(); }));
+        container.appendChild(row2);
+
+        this.root.prepend(container);
     }
 }

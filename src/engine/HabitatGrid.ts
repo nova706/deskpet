@@ -24,6 +24,12 @@ export interface DerivedPropStances {
     readonly usePos: Vec3;
 }
 
+export interface PlacementValidation {
+    readonly valid: boolean;
+    readonly snappedOrigin: Vec3;
+    readonly reason?: "OUT_OF_BOUNDS" | "FRONT_GLASS" | "OCCUPIED" | "NO_SUPPORT";
+}
+
 export class HabitatGrid {
     /** 12x12 surface stack height in blocks (0 = bare floor, 1..12 = top of solid stack) */
     private readonly surfaceZ = new Uint8Array(GRID_DIM * GRID_DIM);
@@ -33,6 +39,131 @@ export class HabitatGrid {
     clear(): void {
         this.surfaceZ.fill(0);
         this.blocked.fill(0);
+    }
+
+    /**
+     * Validates whether a prop with `origin`, `size`, and `mount` can be placed
+     * against the current occupancy state without mutating the grid.
+     */
+    validatePlacement(origin: Vec3, size: Vec3, mount: PropMount, solid = true): PlacementValidation {
+        const rx = Math.round(origin.x);
+        const ry = Math.round(origin.y);
+        const rz = Math.round(origin.z);
+        const sx = Math.max(1, Math.round(size.x));
+        const sy = Math.max(1, Math.round(size.y));
+        const sz = Math.max(0, Math.round(size.z));
+
+        if (mount === "WALL_LEFT") {
+            const snapped: Vec3 = {
+                x: Math.max(0, Math.min(GRID_DIM - sx, rx)),
+                y: 0,
+                z: Math.max(0, Math.min(GRID_DIM - sz, rz)),
+            };
+            if (rx < 0 || rx + sx > GRID_DIM || rz < 0 || rz + sz > GRID_DIM) {
+                return { valid: false, snappedOrigin: snapped, reason: "OUT_OF_BOUNDS" };
+            }
+            return { valid: true, snappedOrigin: snapped };
+        }
+
+        if (mount === "WALL_RIGHT") {
+            const snapped: Vec3 = {
+                x: 0,
+                y: Math.max(0, Math.min(GRID_DIM - sy, ry)),
+                z: Math.max(0, Math.min(GRID_DIM - sz, rz)),
+            };
+            if (ry < 0 || ry + sy > GRID_DIM || rz < 0 || rz + sz > GRID_DIM) {
+                return { valid: false, snappedOrigin: snapped, reason: "OUT_OF_BOUNDS" };
+            }
+            return { valid: true, snappedOrigin: snapped };
+        }
+
+        if (mount === "CEILING") {
+            const snapped: Vec3 = {
+                x: Math.max(0, Math.min(GRID_DIM - sx, rx)),
+                y: Math.max(0, Math.min(GRID_DIM - sy, ry)),
+                z: Math.max(0, GRID_DIM - sz),
+            };
+            if (rx < 0 || rx + sx > GRID_DIM || ry < 0 || ry + sy > GRID_DIM) {
+                return { valid: false, snappedOrigin: snapped, reason: "OUT_OF_BOUNDS" };
+            }
+            return { valid: true, snappedOrigin: snapped };
+        }
+
+        const clampedX = Math.max(0, Math.min(GRID_DIM - sx, rx));
+        const clampedY = Math.max(0, Math.min(GRID_DIM - sy, ry));
+        const baseZ = mount === "SURFACE" ? this.getMaxSurfaceZ(clampedX, clampedY, sx, sy) : Math.max(0, rz);
+        const snapped: Vec3 = { x: clampedX, y: clampedY, z: baseZ };
+
+        if (rx < 0 || rx + sx > GRID_DIM || ry < 0 || ry + sy > GRID_DIM || baseZ + sz > GRID_DIM) {
+            return { valid: false, snappedOrigin: snapped, reason: "OUT_OF_BOUNDS" };
+        }
+
+        if (mount === "SURFACE" && baseZ === 0) {
+            return { valid: false, snappedOrigin: snapped, reason: "NO_SUPPORT" };
+        }
+
+        for (let dx = 0; dx < sx; dx++) {
+            for (let dy = 0; dy < sy; dy++) {
+                const ix = clampedX + dx;
+                const iy = clampedY + dy;
+                if (ix + iy >= GRID_FRONT_GLASS_SUM) {
+                    return { valid: false, snappedOrigin: snapped, reason: "FRONT_GLASS" };
+                }
+                const idx = iy * GRID_DIM + ix;
+                if (solid && mount === "FLOOR" && this.blocked[idx] === 1) {
+                    return { valid: false, snappedOrigin: snapped, reason: "OCCUPIED" };
+                }
+            }
+        }
+
+        return { valid: true, snappedOrigin: snapped };
+    }
+
+    /**
+     * Pure placement check on the 12x12x12 grid without mutating state.
+     * Validates bounds, front-glass cutaway, wall anchors, and non-overlapping solid footprints.
+     */
+    canPlace(origin: Vec3, size: Vec3, mount: PropMount, solid = true): boolean {
+        const cx = Math.round(origin.x);
+        const cy = Math.round(origin.y);
+        const cz = Math.round(origin.z);
+        const sx = Math.max(1, Math.round(size.x));
+        const sy = Math.max(1, Math.round(size.y));
+        const sz = Math.max(0, Math.round(size.z));
+
+        if (mount === "WALL_LEFT") {
+            return cx >= 0 && cx + sx <= GRID_DIM && cz >= 0 && cz + sz <= GRID_DIM;
+        }
+        if (mount === "WALL_RIGHT") {
+            return cy >= 0 && cy + sy <= GRID_DIM && cz >= 0 && cz + sz <= GRID_DIM;
+        }
+        if (mount === "CEILING") {
+            return cx >= 0 && cx + sx <= GRID_DIM && cy >= 0 && cy + sy <= GRID_DIM;
+        }
+
+        if (cx < 0 || cy < 0 || cx + sx > GRID_DIM || cy + sy > GRID_DIM) {
+            return false;
+        }
+
+        if ((cx + sx - 1) + (cy + sy - 1) >= GRID_FRONT_GLASS_SUM) {
+            return false;
+        }
+
+        if (mount === "SURFACE") {
+            const supportZ = this.getMaxSurfaceZ(cx, cy, sx, sy);
+            return supportZ > 0 && supportZ + sz <= GRID_DIM;
+        }
+
+        if (solid && sz > 0) {
+            for (let dx = 0; dx < sx; dx++) {
+                for (let dy = 0; dy < sy; dy++) {
+                    const idx = (cy + dy) * GRID_DIM + (cx + dx);
+                    if (this.blocked[idx] !== 0) return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -130,8 +261,15 @@ export class HabitatGrid {
         const queue: number[] = [sy * GRID_DIM + sx];
         visited[sy * GRID_DIM + sx] = 1;
 
-        const dirs = [[0, 0], [-1, 0], [0, 1], [0, -1],
-        [1, 1], [1, -1], [-1, 1], [-1, -1],
+        const dirs = [
+            [0, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+            [1, 1],
+            [1, -1],
+            [-1, 1],
+            [-1, -1],
         ] as const;
 
         let head = 0;
@@ -181,6 +319,7 @@ export class HabitatGrid {
 
         const waypoints: Vec3[] = [];
         let trace = foundIdx;
+
         while (trace !== -1 && trace !== sy * GRID_DIM + sx) {
             const tx = trace % GRID_DIM;
             const ty = (trace / GRID_DIM) | 0;
@@ -188,13 +327,14 @@ export class HabitatGrid {
             trace = parent[trace];
         }
         waypoints.reverse();
+
         return waypoints;
     }
 
     /**
-     * Automatically finds the best walkable floor cell adjacent to a prop's footprint
-     * and computes both `inspect` (1.5 cells out) and `use` (1 cell out) stances.
-     */
+    * Automatically finds the best walkable floor cell adjacent to a prop's footprint
+    * and computes both inspect and use stances.
+    */
     deriveStances(entry: GridPropEntry): DerivedPropStances {
         const cx = Math.round(entry.origin.x);
         const cy = Math.round(entry.origin.y);
@@ -239,10 +379,10 @@ export class HabitatGrid {
             }
         }
 
-        // If completely boxed in by surrounding props, fall back to nearest reachable floor cell (inspect from range)
         if (!best) {
             let nearest = { x: Math.floor(openAnchor.x), y: Math.floor(openAnchor.y) };
             let minD = Infinity;
+
             for (let x = 1; x < GRID_DIM - 1; x++) {
                 for (let y = 1; y < GRID_DIM - 1; y++) {
                     if (!isCellReachable(x, y)) continue;
@@ -253,7 +393,9 @@ export class HabitatGrid {
                     }
                 }
             }
+
             const vantage: Vec3 = { x: nearest.x + 0.5, y: nearest.y + 0.5, z: 1.4 };
+
             return {
                 reachable: false,
                 inspectPos: vantage,
@@ -266,6 +408,7 @@ export class HabitatGrid {
             idealReachable && appDx === 0 && appDy !== 0
                 ? centerX
                 : best.x + (appDx > 0 ? 0.65 : 0.5);
+
         const standY =
             idealReachable && appDy === 0 && appDx !== 0
                 ? centerY
@@ -276,10 +419,10 @@ export class HabitatGrid {
                 ? 2.25
                 : 1.55
             : entry.mount === "WALL_LEFT" || entry.mount === "WALL_RIGHT"
-              ? Math.max(1.4, Math.min(4.2, entry.origin.z + entry.size.z * 0.4))
-              : entry.size.z >= 5
-                ? 2.45
-                : 1.55;
+                ? Math.max(1.4, Math.min(4.2, entry.origin.z + entry.size.z * 0.4))
+                : entry.size.z >= 5
+                    ? 2.45
+                    : 1.55;
 
         const entryPos: Vec3 = { x: standX, y: standY, z: standZ };
         const usePos: Vec3 = entry.dockInside

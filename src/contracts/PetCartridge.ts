@@ -1,4 +1,5 @@
 import type { ActivityBehavior } from "./ActivityBehavior";
+import type { HabitatStudioBridge } from "./HabitatStudio";
 import type { MiniGame } from "./MiniGame";
 import type { PersonalityTuning } from "./PersonalityTuning";
 import type { HabitatController, PetRenderer } from "./PetRenderer";
@@ -8,7 +9,8 @@ export interface PetCartridge {
     readonly label: string;
     readonly tuning: PersonalityTuning;
     createRenderer(): PetRenderer;
-    createViewport?(): HabitatController;
+    createViewport(): HabitatController;
     createGames(): MiniGame[];
-    createActivities?(): ActivityBehavior[];
+    createActivities(): ActivityBehavior[];
+    getStudioBridge(): HabitatStudioBridge;
 }

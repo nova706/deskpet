@@ -45,6 +45,7 @@ export class PetEngine {
 
     private lastBattery = 1;
     private lastCharging = false;
+
     paused = false;
 
     constructor(
@@ -192,7 +193,7 @@ export class PetEngine {
         this.stats.applyTriggerDelta(t, this.catalog, this.tuning);
 
         if (t === Trigger.CRASH && payload) {
-            this.viewport.applyCrashImpulse?.(payload);
+            this.viewport.applyCrashImpulse(payload);
         }
 
         const { wokeFromSleep } = this.activityDirector.onStimulus(t, this.buildActivityContext(), payload);
@@ -237,7 +238,7 @@ export class PetEngine {
             this.stats.raw.add("social", 6);
         }
 
-        this.viewport.resumeAutoFollow?.();
+        this.viewport.resumeAutoFollow();
         target.start();
         return true;
     }
@@ -287,9 +288,9 @@ export class PetEngine {
             }
         }
 
-        const touchOnPet = touch.down && activeGame === null && this.viewport.isTouchOnPet?.(touch.x, touch.y);
+        const touchOnPet = touch.down && activeGame === null && this.viewport.isTouchOnPet(touch.x, touch.y);
         const gesture = this.gestureRecognizer.update(dtMs, touch, activeGame === null, touchOnPet);
-        this.viewport.handlePanEvent?.(this.gestureRecognizer.consumePanEvent(), dtSec);
+        this.viewport.handlePanEvent(this.gestureRecognizer.consumePanEvent(), dtSec);
 
         const wantsToPlay = this.activityDirector.getCurrent() === CoreActivity.ASK_TO_PLAY && activeGame === null;
 
@@ -331,7 +332,13 @@ export class PetEngine {
         }
 
         this.emotions.resolve(this.stats.smooth, this.catalog, this.tuning);
-        const habitat = this.viewport.step(dtSec, imu.accelX, imu.accelY, imu.accelZ, activeGame === null);
+        const habitat = this.viewport.step(
+            dtSec,
+            imu.accelX,
+            imu.accelY,
+            imu.accelZ,
+            activeGame === null,
+        );
 
         const gaze = touch.down
             ? { x: (touch.x / DISPLAY_WIDTH - 0.5) * 2, y: (touch.y / DISPLAY_HEIGHT - 0.5) * 2 }
@@ -386,10 +393,10 @@ export class PetEngine {
         }
 
         const cooldown = gesture.trigger === Trigger.GLASS_KNOCK ? 400 : gesture.trigger === Trigger.NUDGE ? 180 : 500;
-        const enriched = this.viewport.enrichTouchPayload?.(gesture.payload, touchX, touchY);
+        const enriched = this.viewport.enrichTouchPayload(gesture.payload, touchX, touchY);
 
         if (this.trigger(gesture.trigger, cooldown, enriched)) {
-            if (gesture.trigger === Trigger.GLASS_KNOCK) this.viewport.resumeAutoFollow?.();
+            if (gesture.trigger === Trigger.GLASS_KNOCK) this.viewport.resumeAutoFollow();
             return { trigger: gesture.trigger, payload: enriched ?? gesture.payload };
         }
 

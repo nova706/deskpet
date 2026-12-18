@@ -1,6 +1,6 @@
 import type { EngineSnapshot } from "../contracts/EngineSnapshot";
 import type { HabitatProp, PropRenderContext } from "../contracts/HabitatProp";
-import type { HabitatThemePalette } from "../contracts/HabitatTheme";
+import type { ExteriorScenePainter, HabitatEnvironmentMode, HabitatThemePalette } from "../contracts/HabitatTheme";
 import { Trigger } from "../contracts/Trigger";
 import { HabitatAtmospherePainter } from "./HabitatAtmospherePainter";
 import { HabitatPropPainter } from "./HabitatPropPainter";
@@ -61,6 +61,8 @@ export class HabitatStageRenderer {
     constructor(
         private readonly propPainter: HabitatPropPainter,
         private readonly theme: HabitatThemePalette,
+        private readonly environmentMode: HabitatEnvironmentMode,
+        private readonly exteriorPainter: ExteriorScenePainter<CanvasRenderingContext2D>,
         private readonly customShellDraw?: HabitatShellDrawFn,
     ) { }
 
@@ -134,6 +136,11 @@ export class HabitatStageRenderer {
 
         ctx.save();
         ctx.globalAlpha = alpha;
+
+        if (this.environmentMode === "EXTERIOR") {
+            const tod = this.exteriorPainter.resolveTheme(propCtx.timeOfDay);
+            this.exteriorPainter.draw(ctx, performance.now() * 0.001, propCtx, tod);
+        }
 
         this.drawShell(ctx, width, height, hab.cameraX, hab.cameraY, hab.zoom);
         this.atmospherePainter.drawFloorBounceLights(
@@ -302,7 +309,7 @@ export class HabitatStageRenderer {
         const leftWallGrad = ctx.createLinearGradient(t00.x, t00.y, cW0.x, cW0.y);
         leftWallGrad.addColorStop(0, this.theme.backWallTop);
         leftWallGrad.addColorStop(1, this.theme.backWallBottom);
-        
+
         ctx.fillStyle = leftWallGrad;
         ctx.beginPath();
         ctx.moveTo(t00.x, t00.y);
@@ -311,11 +318,11 @@ export class HabitatStageRenderer {
         ctx.lineTo(c00.x, c00.y);
         ctx.closePath();
         ctx.fill();
-        
+
         const rightWallGrad = ctx.createLinearGradient(t00.x, t00.y, c0D.x, c0D.y);
         rightWallGrad.addColorStop(0, this.theme.sideWallFill);
         rightWallGrad.addColorStop(1, this.theme.backWallBottom);
-        
+
         ctx.fillStyle = rightWallGrad;
         ctx.beginPath();
         ctx.moveTo(t00.x, t00.y);
@@ -332,17 +339,17 @@ export class HabitatStageRenderer {
         ctx.lineTo(cGlassL.x, cGlassL.y);
         ctx.lineTo(c0D.x, c0D.y);
         ctx.closePath();
-        
+
         const floorGrad = ctx.createLinearGradient(c00.x, c00.y, cGlassL.x, cGlassL.y);
         floorGrad.addColorStop(0, this.theme.floorTop);
         floorGrad.addColorStop(1, this.theme.floorBottom);
-        
+
         ctx.fillStyle = floorGrad;
         ctx.fill();
         ctx.clip();
         ctx.strokeStyle = this.theme.floorGridStroke;
         ctx.lineWidth = 1;
-        
+
         for (let gx = 1; gx < gridW; gx++) {
             const a = project(gx, 0, 0);
             const b = project(gx, gridD, 0);
@@ -351,7 +358,7 @@ export class HabitatStageRenderer {
             ctx.lineTo(b.x, b.y);
             ctx.stroke();
         }
-        
+
         for (let gy = 1; gy < gridD; gy++) {
             const a = project(0, gy, 0);
             const b = project(gridW, gy, 0);
@@ -360,11 +367,11 @@ export class HabitatStageRenderer {
             ctx.lineTo(b.x, b.y);
             ctx.stroke();
         }
-        
+
         ctx.restore();
-        
+
         const sillDepth = 12 * zoom;
-        
+
         ctx.fillStyle = this.theme.ceilingBottom;
         ctx.beginPath();
         ctx.moveTo(cGlassL.x, cGlassL.y);
@@ -385,7 +392,7 @@ export class HabitatStageRenderer {
                 if (localP <= 0 || localP >= 1) continue;
                 const radius = (r.isKnock ? 46 : 26) * Math.sin(localP * (Math.PI / 2));
                 const alpha = (1 - localP) * (r.isKnock ? 0.5 : 0.28);
-                
+
                 ctx.save();
                 ctx.strokeStyle = `rgba(180, 235, 255, ${ alpha })`;
                 ctx.lineWidth = r.isKnock ? 1.8 : 1.25;
@@ -396,7 +403,7 @@ export class HabitatStageRenderer {
             }
         }
     }
-    
+
     private drawFloorContactShadow(
         ctx: CanvasRenderingContext2D,
         width: number,
@@ -409,14 +416,14 @@ export class HabitatStageRenderer {
         cameraY: number,
         zoom: number,
     ): void {
-        
+
         const floorPt = isoToScreen({ x, y, z: 0 }, width, height, cameraX, cameraY, zoom);
         const heightFactor = Math.max(0.32, 1 - z * 0.28);
         const rx = radius * 1.05 * heightFactor;
         const ry = rx * 0.5;
         const alpha = 0.42 * heightFactor;
         const grad = ctx.createRadialGradient(floorPt.x, floorPt.y, 2, floorPt.x, floorPt.y, rx);
-        
+
         grad.addColorStop(0, `rgba(0, 0, 0, ${ alpha })`);
         grad.addColorStop(0.65, `rgba(0, 0, 0, ${ alpha * 0.4})`);
         grad.addColorStop(1, "rgba(0, 0, 0, 0)");
@@ -429,9 +436,9 @@ export class HabitatStageRenderer {
         ctx.fill();
         ctx.restore();
     }
-    
+
     private drawHud(ctx: CanvasRenderingContext2D, width: number, snapshot: EngineSnapshot): void {
-        
+
         if (snapshot.lowBattery || snapshot.charging) {
             ctx.font = "12px monospace";
             ctx.textAlign = "right";
@@ -439,7 +446,7 @@ export class HabitatStageRenderer {
             const pct = Math.round(snapshot.battery * 100);
             ctx.fillText(`${ snapshot.charging ? "⚡" : "" }${ pct } %`, width - 16, 24);
         }
-        
+
         if (snapshot.wantsToPlay) {
             const pulse = 0.55 + Math.sin(performance.now() * 0.007) * 0.45;
             ctx.save();

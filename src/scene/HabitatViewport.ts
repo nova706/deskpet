@@ -21,8 +21,17 @@ export class HabitatViewport implements HabitatController {
         this.physics = new WorldPhysics3D(grid);
     }
 
+    setEditMode(enabled: boolean): void {
+        this.camera.setEditMode(enabled);
+    }
+
+    focusWorldPoint(pt: Vec3): void {
+        const world = isoLocal(pt.x, pt.y, pt.z);
+        this.camera.focusWorldPoint(world.x, world.y, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+    }
+
     setDockProp(_prop: HabitatProp | null): void {
-    // Grid BFS allows stepping directly onto the target docking cell
+        // Grid BFS allows stepping directly onto the target docking cell
     }
 
     setTarget(target: Partial<Vec3>, speedMultiplier = 1.0): void {
@@ -87,16 +96,14 @@ export class HabitatViewport implements HabitatController {
         }
     }
 
-    step(dtSec: number, accelX: number, accelY: number, accelZ: number, followPet: boolean): HabitatSnapshot {
+    step(dtSec: number, accelX: number, accelY: number, accelZ: number): HabitatSnapshot {
         const force = this.inputMapper.mapAccelerometerToWorld(accelX, accelY, accelZ);
         this.physics.applyImpulse({ x: force.fx, y: force.fy, z: force.fz }, force.magnitude);
         const base = this.physics.update(dtSec);
 
-        if (followPet) {
-            const petWorld = isoLocal(base.gx, base.gy, base.gz);
-            const petVel = isoLocal(base.vgx, base.vgy, base.vgz);
-            this.camera.update(dtSec, petWorld.x, petWorld.y, petVel.x, petVel.y, DISPLAY_WIDTH, DISPLAY_HEIGHT);
-        }
+        const petWorld = isoLocal(base.gx, base.gy, base.gz);
+        const petVel = isoLocal(base.vgx, base.vgy, base.vgz);
+        this.camera.update(dtSec, petWorld.x, petWorld.y, petVel.x, petVel.y, DISPLAY_WIDTH, DISPLAY_HEIGHT);
 
         return {
             ...base,

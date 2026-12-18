@@ -7,6 +7,7 @@ import { BrowserHal } from "./platform/BrowserHal";
 import { DevLabPanel } from "./platform/DevLabPanel";
 import { MobileDeviceHal } from "./platform/MobileDeviceHal";
 import { WakeLockManager } from "./platform/WakeLockManager";
+import { HabitatEditorCanvasUI } from "./scene/HabitatEditorCanvasUI";
 
 if ("serviceWorker" in navigator) {
     let refreshing = false;
@@ -52,7 +53,6 @@ function syncCanvasResolution(): CanvasTransform {
         canvas.height = targetH;
     }
 
-    // Lock strict 368x448 ESP32 portrait aspect ratio without stretching
     const scale = Math.min(targetW / DISPLAY_WIDTH, targetH / DISPLAY_HEIGHT);
     const offsetX = (targetW - DISPLAY_WIDTH * scale) * 0.5;
     const offsetY = (targetH - DISPLAY_HEIGHT * scale) * 0.5;
@@ -81,15 +81,11 @@ function createPlatformHal(): HardwareHAL {
 
     const overlay = document.createElement("div");
     overlay.className = "sensor-overlay";
-    overlay.innerHTML = `
-    <button type="button" class="sensor-wake-btn">
-      <strong>TAP TO WAKE</strong>
-      <span>Enables motion sensors</span>
-    </button>
-    <button type="button" class="sensor-mic-btn">
-      Wake with mic (may pause music)
-    </button>
-  `;
+    overlay.innerHTML = [
+        `<button type="button" class="sensor-wake-btn"><strong>TAP TO WAKE</strong><span>Enables motion sensors</span></button>`,
+        `<button type="button" class="sensor-mic-btn">Wake with mic (may pause music)</button>`,
+    ].join("");
+
     const wakeLock = new WakeLockManager();
     wakeLock.bindVisibilityReacquire();
 
@@ -106,23 +102,64 @@ function createPlatformHal(): HardwareHAL {
 }
 
 const activeHal = createPlatformHal();
-const cartridge = new OrbBotCartridge();
+const cartridge = new OrbBotCartridge(activeHal.storage);
 const engine = new PetEngine(
     cartridge.tuning,
     cartridge.createGames(),
-    cartridge.createActivities?.() ?? [],
+    cartridge.createActivities(),
     cartridge.createViewport(),
     activeHal.storage,
 );
 const renderer = cartridge.createRenderer();
+const studio = cartridge.getStudioBridge();
+const editorUI = new HabitatEditorCanvasUI(studio.editor, studio.catalog);
+
+studio.editor.setFocusHandler((prop) => {
+    const sz = prop.getEffectiveSize();
+    const center = prop.getWorldCenter();
+    engine.getHabitatController().focusWorldPoint({
+        x: center.x,
+        y: center.y,
+        z: prop.position.z + sz.z * 0.45,
+    });
+});
+
 const lab = activeHal instanceof BrowserHal
-    ? new DevLabPanel(document.querySelector<HTMLElement>("#lab")!, activeHal, engine, renderer)
+    ? new DevLabPanel(document.querySelector<HTMLElement>("#lab")!, activeHal, engine, renderer, studio)
     : null;
 
-window.addEventListener("pagehide", () => engine.saveNow());
+window.addEventListener("pagehide", () => {
+    engine.saveNow();
+    studio.editor.saveLayout();
+});
 syncCanvasResolution();
 
 let lastWall = performance.now();
+let prevTouchDown = false;
+let elapsedSec = 0;
+let blockEngineTouch = false;
+let inMiniGame = false;
+
+// Intercept touch input before PetEngine when Showcase, Edit Mode, or Editor UI buttons are active
+const routedHal: HardwareHAL = {
+    ...activeHal,
+    storage: activeHal.storage,
+    now: () => activeHal.now(),
+    getBattery: () => activeHal.getBattery(),
+    isCharging: () => activeHal.isCharging(),
+    getAudioBands: activeHal.getAudioBands ? () => activeHal.getAudioBands!() : undefined,
+    getNoiseLevel: () => activeHal.getNoiseLevel(),
+    isMusicDetected: () => activeHal.isMusicDetected(),
+    pollImu: () => activeHal.pollImu(),
+    pollButtons: () => activeHal.pollButtons(),
+    pollTouch: () => {
+        const raw = activeHal.pollTouch();
+        if (blockEngineTouch) {
+            return { ...raw, down: false, fingerCount: 0 };
+        }
+        return raw;
+    },
+};
 
 function frame(wall: number): void {
     const realDtMs = Math.min(50, wall - lastWall);
@@ -130,7 +167,50 @@ function frame(wall: number): void {
 
     const timeScale = activeHal instanceof BrowserHal ? activeHal.timeScale : 1;
     const scaledDtMs = realDtMs * timeScale;
-    const snapshot = engine.tick(scaledDtMs, activeHal);
+    const dtSec = scaledDtMs / 1000;
+    elapsedSec += dtSec;
+
+    const rawTouch = activeHal.pollTouch();
+    const justPressed = rawTouch.down && !prevTouchDown;
+    const justReleased = !rawTouch.down && prevTouchDown;
+    prevTouchDown = rawTouch.down;
+
+    let uiConsumed = false;
+    if (!studio.showcase.isActive() && !inMiniGame) {
+        uiConsumed = editorUI.handlePointer(
+            rawTouch.x,
+            rawTouch.y,
+            rawTouch.down,
+            justPressed,
+            justReleased,
+            DISPLAY_WIDTH,
+            DISPLAY_HEIGHT,
+        );
+    }
+
+    blockEngineTouch = studio.showcase.isActive() || studio.editor.isActive() || uiConsumed;
+
+    const viewport = engine.getHabitatController();
+    viewport.setEditMode(studio.editor.isActive());
+
+    const snapshot = engine.tick(scaledDtMs, routedHal);
+    inMiniGame = snapshot.activeGame !== null;
+
+    if (studio.showcase.isActive()) {
+        studio.showcase.update(dtSec);
+        if (justPressed) studio.showcase.tapCurrent();
+    } else if (!inMiniGame && !uiConsumed && studio.editor.isActive()) {
+        studio.editor.handlePointer(
+            rawTouch.x,
+            rawTouch.y,
+            rawTouch.down,
+            justPressed,
+            justReleased,
+            snapshot.habitat,
+            dtSec,
+            viewport,
+        );
+    }
 
     const { scale, offsetX, offsetY } = syncCanvasResolution();
     ctx!.save();
@@ -138,18 +218,30 @@ function frame(wall: number): void {
     ctx!.fillRect(0, 0, canvas.width, canvas.height);
     ctx!.setTransform(scale, 0, 0, scale, offsetX, offsetY);
 
-    // Clip strictly to the 368x448 ESP32 display bounds
     ctx!.beginPath();
     ctx!.rect(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT);
     ctx!.clip();
 
-    renderer.update(scaledDtMs / 1000, snapshot, engine.getHabitatController());
-    renderer.render(ctx!, DISPLAY_WIDTH, DISPLAY_HEIGHT, snapshot);
+    if (studio.showcase.isActive()) {
+        showcaseRender(snapshot);
+    } else {
+        renderer.update(dtSec, snapshot, viewport);
+        renderer.render(ctx!, DISPLAY_WIDTH, DISPLAY_HEIGHT, snapshot);
+        if (!inMiniGame) {
+            if (studio.editor.isActive()) {
+                studio.editor.renderOverlay(ctx!, DISPLAY_WIDTH, DISPLAY_HEIGHT, snapshot.habitat);
+            }
+            editorUI.draw(ctx!, DISPLAY_WIDTH, DISPLAY_HEIGHT, elapsedSec);
+        }
+    }
+
     ctx!.restore();
-
     lab?.update(snapshot);
-
     requestAnimationFrame(frame);
+}
+
+function showcaseRender(snapshot: ReturnType<PetEngine["tick"]>): void {
+    studio.showcase.render(ctx!, DISPLAY_WIDTH, DISPLAY_HEIGHT, snapshot);
 }
 
 requestAnimationFrame(frame);

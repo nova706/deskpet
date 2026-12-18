@@ -1,20 +1,27 @@
+import { CoreActivity } from "../../../contracts/Activity";
+import type { ActivityBehavior } from "../../../contracts/ActivityBehavior";
+import { Emotion } from "../../../contracts/Emotion";
+import type { HabitatStudioBridge } from "../../../contracts/HabitatStudio";
+import { DISPLAY_HEIGHT, DISPLAY_WIDTH, type StorageHAL } from "../../../contracts/HardwareHAL";
+import type { MiniGame } from "../../../contracts/MiniGame";
+import type { PetCartridge } from "../../../contracts/PetCartridge";
+import type { HabitatController, PetRenderer } from "../../../contracts/PetRenderer";
 import { AskToPlayBehavior } from "../../../engine/activities/AskToPlayBehavior";
 import { AtGlassBehavior } from "../../../engine/activities/AtGlassBehavior";
 import { InvestigatingBehavior } from "../../../engine/activities/InvestigatingBehavior";
 import { PropInteractBehavior } from "../../../engine/activities/PropInteractBehavior";
 import { SleepingBehavior } from "../../../engine/activities/SleepingBehavior";
-import { CoreActivity } from "../../../contracts/Activity";
-import type { ActivityBehavior } from "../../../contracts/ActivityBehavior";
-import { Emotion } from "../../../contracts/Emotion";
-import { DISPLAY_HEIGHT, DISPLAY_WIDTH } from "../../../contracts/HardwareHAL";
-import type { MiniGame } from "../../../contracts/MiniGame";
-import type { PetCartridge } from "../../../contracts/PetCartridge";
-import type { HabitatController, PetRenderer } from "../../../contracts/PetRenderer";
+import { HabitatEditorController } from "../../../scene/HabitatEditorController";
 import { HabitatPropPainter } from "../../../scene/HabitatPropPainter";
+import { HabitatShowcaseController } from "../../../scene/HabitatShowcaseController";
+import { HabitatViewport } from "../../../scene/HabitatViewport";
 import { createCyberLoftHabitat } from "../../habitats/CyberLoftHabitat";
 import { ArcadeProp } from "../../props/ArcadeProp";
 import { BedProp } from "../../props/BedProp";
+import { CyberCityExteriorPainter } from "../../props/CyberCityExteriorPainter";
+import { createCyberPropCatalog } from "../../props/CyberPropCatalog";
 import { SpeakersProp } from "../../props/SpeakersProp";
+import { CYBER_LOFT_THEME } from "../../themes/CyberLoftTheme";
 import { JammingBehavior } from "./activities/JammingBehavior";
 import { OrbActivity } from "./activities/OrbActivityIds";
 import { SulkingBehavior } from "./activities/SulkingBehavior";
@@ -23,16 +30,39 @@ import { ZoomiesBehavior } from "./activities/ZoomiesBehavior";
 import { OrbLabyrinthGame } from "./games/OrbLabyrinthGame";
 import { OrbBotRenderer } from "./OrbBotRenderer";
 import { OrbBotTuning } from "./OrbBotTuning";
-import { CYBER_LOFT_THEME } from "../../themes/CyberLoftTheme";
-import { HabitatViewport } from "../../../scene/HabitatViewport";
 
 export class OrbBotCartridge implements PetCartridge {
     readonly id = "orb-bot";
     readonly label = "Orb Bot";
     readonly tuning = new OrbBotTuning();
 
-    private readonly habitat = createCyberLoftHabitat(CYBER_LOFT_THEME);
+    private readonly exteriorPainter = new CyberCityExteriorPainter();
+    private readonly catalog = createCyberPropCatalog(this.exteriorPainter);
+    private readonly habitat = createCyberLoftHabitat(CYBER_LOFT_THEME, this.exteriorPainter);
     private readonly propPainter = new HabitatPropPainter(this.habitat.props);
+    private readonly studioBridge: HabitatStudioBridge<CanvasRenderingContext2D>;
+
+    constructor(storage?: StorageHAL) {
+        const defaultPlacements = this.habitat.layout.serialize();
+        this.studioBridge = {
+            catalog: this.catalog,
+            defaultPlacements,
+            editor: new HabitatEditorController(
+                this.habitat.layout,
+                this.propPainter,
+                this.catalog,
+                defaultPlacements,
+                storage,
+            ),
+            showcase: new HabitatShowcaseController(this.catalog, [
+                { id: "cyber-city", label: "Cyber City Skyline", painter: this.exteriorPainter },
+            ]),
+        };
+    }
+
+    getStudioBridge(): HabitatStudioBridge<CanvasRenderingContext2D> {
+        return this.studioBridge;
+    }
 
     createViewport(): HabitatController {
         return new HabitatViewport(this.habitat.layout.grid);
@@ -43,7 +73,9 @@ export class OrbBotCartridge implements PetCartridge {
             this.habitat.layout,
             this.propPainter,
             this.habitat.theme,
-            this.habitat.drawShell
+            this.habitat.environmentMode,
+            this.habitat.exteriorPainter,
+            this.habitat.drawShell,
         );
     }
 
